@@ -4,10 +4,12 @@ FROM ros:${ROS_DISTRO}
 
 ARG DEBIAN_FRONTEND=noninteractive
 
+# User details
 ARG USERNAME=auto-drone
 ARG USER_UID=1000
 ARG USER_GID=$USER_UID
 
+# The shipped ubuntu user is removed and a new user with passwordless sudo rights is set up.
 RUN userdel -r ubuntu \
     && groupadd --gid $USER_GID $USERNAME \
     && useradd --uid $USER_UID --gid $USER_GID -m -s /bin/bash $USERNAME \
