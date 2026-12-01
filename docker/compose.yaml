@@ -19,7 +19,7 @@ services:
     volumes:
       - ..:/home/auto-drone/autonomous-drone             # Repo root is being mounted
       - /tmp/.X11-unix:/tmp/.X11-unix:rw                 # X11 socket is mounted so GUIs can work in the container
-      - ${SSH_AUTH_SOCK}:/ssh-agent 
+      - ${SSH_AUTH_SOCK:-/dev/null}:/ssh-agent 
 
     environment:
       DISPLAY: ${DISPLAY}
