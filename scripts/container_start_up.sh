@@ -9,8 +9,9 @@
 #   docker/compose.yaml.
 #
 # Usage:
-#   scripts/container_start_up.sh up -d --build   # build and start
-#   scripts/container_start_up.sh down            # stop and remove
+#   ./scripts/container_start_up.sh up -d --build          # build and start
+#   ./scripts/container_start_up.sh exec drone-docker bash # open a shell in the running container
+#   ./scripts/container_start_up.sh down                   # stop and remove
 #
 
 set -euo pipefail

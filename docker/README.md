@@ -5,11 +5,13 @@ The development environment runs in a Docker container based on the official `ro
 | File | Purpose |
 | --- | --- |
 | [Dockerfile](Dockerfile) | Builds the image: ROS 2 Jazzy, a non-root `auto-drone` user with passwordless `sudo`, and ROS sourced in `.bashrc` |
-| [compose.yaml](compose.yaml) | Builds and runs the `ros-docker` service (image `auto-drone:latest`) |
+| [compose.yaml](compose.yaml) | Builds and runs the `drone-docker` service (image `auto-drone:latest`) |
 | [devcontainer.json](../.devcontainer/devcontainer.json) | Lets VS Code open the repo inside the container |
 | [container_start_up.sh](../scripts/container_start_up.sh) | Wrapper around `docker compose` for use outside VS Code |
 
 ## Starting the container
+
+If you are working locally (i.e. not on the Raspberry Pi), then there are two options:
 
 ### Option 1: VS Code Dev Container
 
@@ -24,15 +26,18 @@ VS Code builds the image, starts the container and opens the repo at `/home/auto
 
 The script sets `HOST_UID`/`HOST_GID` to your host user's IDs and passes all arguments straight to `docker compose`. Run it from anywhere.
 
-Example:
-
 ```bash
 # Build (if needed) and start the container in the background
 ./scripts/container_start_up.sh up -d --build
 
+# Open a bash shell in the running container
+./scripts/container_start_up.sh exec drone-docker bash
+
 # Stop and remove the container
 ./scripts/container_start_up.sh down
 ```
+
+> **Note:** On the Raspberry Pi, use this option. [Option 1](#option-1-vs-code-dev-container) is not supported there: VS Code is not set up on the Pi, and running it would strain the Pi's limited RAM.
 
 ## Container setup
 
