@@ -1,5 +1,7 @@
+name: autonomous-drone
+
 services:
-  ros-docker:
+  drone-docker:
     build:
       context: . 
       dockerfile: Dockerfile

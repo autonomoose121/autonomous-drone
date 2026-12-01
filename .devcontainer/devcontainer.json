@@ -1,7 +1,7 @@
 {
-  "name": "auto-drone",
+  "name": "auto-drone-dev",
   "dockerComposeFile": "../docker/compose.yaml",
-  "service": "ros-docker",
+  "service": "drone-docker",
   "workspaceFolder": "/home/auto-drone/autonomous-drone",
   "remoteUser": "auto-drone"
 }
