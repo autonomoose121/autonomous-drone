@@ -4,7 +4,7 @@ The development environment runs in a Docker container based on the official `ro
 
 | File | Purpose |
 | --- | --- |
-| [Dockerfile](Dockerfile) | Builds the image: ROS 2 Jazzy, a non-root `auto-drone` user with passwordless `sudo`, and ROS sourced in `.bashrc` |
+| [Dockerfile](Dockerfile) | Builds the image: ROS 2 Jazzy and creates a non-root user (`auto-drone`) with passwordless `sudo`|
 | [compose.yaml](compose.yaml) | Builds and runs the `drone-docker` service (image `auto-drone:latest`) |
 | [devcontainer.json](../.devcontainer/devcontainer.json) | Lets VS Code open the repo inside the container |
 | [container_start_up.sh](../scripts/container_start_up.sh) | Wrapper around `docker compose` for use outside VS Code |
@@ -49,7 +49,8 @@ The script sets `HOST_UID`/`HOST_GID` to your host user's IDs and passes all arg
   xhost +local:
   ```
 - **SSH:** the host's SSH agent is forwarded, so `git` over SSH works inside the container. This requires `SSH_AUTH_SOCK` to be set on the host.
-- **Privileged:** the container runs with `privileged: true` for access to host devices (e.g. serial/USB links to the flight controller).
+- **Devices:** the container runs with `privileged: true` and the host's `/dev` is mounted, so serial/USB links to the flight controller (e.g. `/dev/ttyACM0`, `/dev/ttyAMA0`) are visible, including devices plugged in after the container starts.
+- **Serial permissions:** the `auto-drone` user is in the `dialout` group (GID 20, same as on Ubuntu and Raspberry Pi OS hosts), so it can open serial devices without `sudo`.
 
 ## Adding dependencies
 
