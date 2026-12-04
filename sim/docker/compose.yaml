@@ -1,0 +1,29 @@
+name: drone-sim
+
+services:
+  sim-docker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        USER_UID: ${HOST_UID:-1000}
+        USER_GID: ${HOST_GID:-1000}
+        AP_TAG: ${AP_TAG:-Copter-4.7.3}
+
+    image: sim-drone:latest
+
+    network_mode: host
+    ipc: host
+
+    volumes:
+      - /tmp/.X11-unix:/tmp/.X11-unix:rw                 # X11 socket is mounted so GUIs can work in the container
+
+    environment:
+      DISPLAY: ${DISPLAY}
+
+    working_dir: /home/ap/ardupilot
+    stdin_open: true
+    tty: true
+
+    command: Tools/autotest/sim_vehicle.py -v ArduCopter --console --map
+  

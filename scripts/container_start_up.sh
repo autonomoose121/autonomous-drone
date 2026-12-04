@@ -20,4 +20,13 @@ export HOST_UID=$(id -u) HOST_GID=$(id -g)
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-docker compose -f "$REPO_ROOT/docker/compose.yaml" "$@"
+COMPOSE_PATH="$REPO_ROOT/docker/compose.yaml"
+
+for arg in "$@"; do
+    case ${arg} in
+        --sim) COMPOSE_PATH="$REPO_ROOT/sim/docker/compose.yaml"; shift; break;;
+        *) break;;
+    esac
+done
+
+docker compose -f "${COMPOSE_PATH}" "$@"

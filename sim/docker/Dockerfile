@@ -38,7 +38,7 @@ RUN git clone --branch ${AP_TAG} --depth 1 --recurse-submodules --shallow-submod
 WORKDIR /home/${USERNAME}/ardupilot
 SHELL ["/bin/bash", "-c"]
 
-RUN SKIP_AP_EXT_ENV=1 SKIP_AP_GRAPHIC_ENV=1 SKIP_AP_COV_ENV=1 SKIP_AP_GIT_CHECK=1 \
+RUN SKIP_AP_EXT_ENV=1 SKIP_AP_COV_ENV=1 SKIP_AP_GIT_CHECK=1 \
     DO_AP_STM_ENV=0 AP_DOCKER_BUILD=1 \
     Tools/environment_install/install-prereqs-ubuntu.sh -y \
     && . ~/.ardupilot_env \
