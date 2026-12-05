@@ -39,7 +39,8 @@ RUN apt-get update && apt-get install -y \
 #  ADD DEPENDENCIES NEEDING ROOT PRIVILEGES ABOVE #
 ###################################################
 
-USER $USERNAME
+USER ${USERNAME}
+ENV USER=${USERNAME}
 
 ###################################################
 #  ADD DEPENDENCIES NEEDING USER PRIVILEGES BELOW #
