@@ -9,34 +9,41 @@
 #include "mavros_msgs/srv/set_mode.hpp"
 #include "mavros_msgs/srv/command_bool.hpp"
 
-class DroneTest : public rclcpp::Node {
-    public:
-        DroneTest();
-        ~DroneTest() = default;
+namespace drone_test {
 
-    private:
-        mavros_msgs::msg::State current_state_;
-        geometry_msgs::msg::PoseStamped current_pose_;
-        geometry_msgs::msg::TwistStamped current_twist_;
-        mavros_msgs::msg::ExtendedState current_extended_state_;
-        sensor_msgs::msg::BatteryState current_battery_state_;
+    class DroneTest : public rclcpp::Node {
+        public:
+            DroneTest();
+            ~DroneTest() = default;
 
-        rclcpp::Client<mavros_msgs::srv::SetMode>::SharedPtr cli_set_mode_;
-        rclcpp::Client<mavros_msgs::srv::CommandBool>::SharedPtr cli_arm_;
-        rclcpp::Client<mavros_msgs::srv::CommandTOL>::SharedPtr cli_takeoff_;
+        private:
+            mavros_msgs::msg::State current_state_;
+            geometry_msgs::msg::PoseStamped current_pose_;
+            geometry_msgs::msg::TwistStamped current_twist_;
+            mavros_msgs::msg::ExtendedState current_extended_state_;
+            sensor_msgs::msg::BatteryState current_battery_state_;
 
-        rclcpp::Subscription<mavros_msgs::msg::State>::SharedPtr sub_state_;
-        rclcpp::Subscription<geometry_msgs::msg::PoseStamped>::SharedPtr sub_pose_;
-        rclcpp::Subscription<geometry_msgs::msg::TwistStamped>::SharedPtr sub_twist_;
-        rclcpp::Subscription<mavros_msgs::msg::ExtendedState>::SharedPtr sub_extended_state_;
-        rclcpp::Subscription<sensor_msgs::msg::BatteryState>::SharedPtr sub_battery_state_;
-        
-        rclcpp::Publisher<geometry_msgs::msg::PoseStamped>::SharedPtr pub_target_pose_;
-        rclcpp::Publisher<geometry_msgs::msg::TwistStamped>::SharedPtr pub_target_twist_;
+            rclcpp::Client<mavros_msgs::srv::SetMode>::SharedPtr cli_set_mode_;
+            rclcpp::Client<mavros_msgs::srv::CommandBool>::SharedPtr cli_arm_;
+            rclcpp::Client<mavros_msgs::srv::CommandTOL>::SharedPtr cli_takeoff_;
 
-        void cb_state(const mavros_msgs::msg::State& msg);
-        void cb_pose(const geometry_msgs::msg::PoseStamped& msg);
-        void cb_twist(const geometry_msgs::msg::TwistStamped& msg);
-        void cb_extended_state(const mavros_msgs::msg::ExtendedState& msg);
-        void cb_batt_state(const sensor_msgs::msg::BatteryState& msg);
-};
+            rclcpp::Subscription<mavros_msgs::msg::State>::SharedPtr sub_state_;
+            rclcpp::Subscription<geometry_msgs::msg::PoseStamped>::SharedPtr sub_pose_;
+            rclcpp::Subscription<geometry_msgs::msg::TwistStamped>::SharedPtr sub_twist_;
+            rclcpp::Subscription<mavros_msgs::msg::ExtendedState>::SharedPtr sub_extended_state_;
+            rclcpp::Subscription<sensor_msgs::msg::BatteryState>::SharedPtr sub_battery_state_;
+            
+            rclcpp::Publisher<geometry_msgs::msg::PoseStamped>::SharedPtr pub_target_pose_;
+            rclcpp::Publisher<geometry_msgs::msg::TwistStamped>::SharedPtr pub_target_twist_;
+
+            void cb_state(const mavros_msgs::msg::State& msg);
+            void cb_pose(const geometry_msgs::msg::PoseStamped& msg);
+            void cb_twist(const geometry_msgs::msg::TwistStamped& msg);
+            void cb_extended_state(const mavros_msgs::msg::ExtendedState& msg);
+            void cb_batt_state(const sensor_msgs::msg::BatteryState& msg);
+
+            void initialize_clients();
+            void initialize_subs();
+            void initialize_pubs();
+    };
+}
