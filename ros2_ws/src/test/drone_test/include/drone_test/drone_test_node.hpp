@@ -1,4 +1,5 @@
 #pragma once
+#include <chrono>
 #include "rclcpp/rclcpp.hpp"
 #include "mavros_msgs/msg/state.hpp"
 #include "geometry_msgs/msg/twist_stamped.hpp"
@@ -10,6 +11,27 @@
 #include "mavros_msgs/srv/command_bool.hpp"
 
 namespace drone_test {
+    namespace constants {
+        constexpr int QOS_DEPTH = 10;
+        constexpr auto MAX_ARMED_DURATION = std::chrono::seconds(10);
+
+        namespace flags {
+            constexpr char CONNECTION_SECURED[] = "CONNECTION_SECURED";
+            constexpr char MODE_SET_SUCCESSFULLY[] = "MODE_SET_SUCCESSFULLY";
+            constexpr char ARMING_REQUEST_ACCEPTED[] = "ARMING_REQUEST_ACCEPTED";
+            constexpr char TAKEOFF_REQUEST_ACCEPTED[] = "TAKEOFF_REQUEST_ACCEPTED";
+            constexpr char TAKEOFF_COMPLETED_SUCCESSFULLY[] = "TAKEOFF_COMPLETED_SUCCESSFULLY";
+            constexpr char DESCEND_COMPLETED_SUCCESSFULLY[] = "DESCEND_COMPLETED_SUCCESSFULLY";
+            constexpr char EMERGENCY_INITIATED[] = "EMERGENCY_INITIATED";
+        }
+    }
+
+    struct State {
+        std::string name;
+        State* next_state;
+        std::unordered_map<std::string, bool> flags;
+        bool emergency = false;
+    };
 
     class DroneTest : public rclcpp::Node {
         public:
@@ -17,6 +39,16 @@ namespace drone_test {
             ~DroneTest() = default;
 
         private:
+
+            State disconnected_;
+            State connected_;
+            State mode_set_;
+            State armed_;
+            State taking_off_;
+            State landed_in_air_;
+            State landed_;
+            State emergency_;
+
             mavros_msgs::msg::State current_state_;
             geometry_msgs::msg::PoseStamped current_pose_;
             geometry_msgs::msg::TwistStamped current_twist_;
@@ -45,5 +77,7 @@ namespace drone_test {
             void initialize_clients();
             void initialize_subs();
             void initialize_pubs();
+            void initialize_states();
+            void transition();
     };
 }
