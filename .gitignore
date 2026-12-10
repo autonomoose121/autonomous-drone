@@ -1,0 +1,11 @@
+# ── ROS 2 / colcon build outputs (generated in ros2_ws/) ──
+ros2_ws/build/
+ros2_ws/install/
+ros2_ws/log/
+
+# ── Python ──
+__pycache__/
+
+# ── Editors / OS ──
+.vscode/*
+!.vscode/c_cpp_properties.json
