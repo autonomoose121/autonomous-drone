@@ -54,5 +54,13 @@ RUN export ARDUPILOT_ENTRYPOINT="/home/${USERNAME}/ardupilot_entrypoint.sh" \
     && chmod +x $ARDUPILOT_ENTRYPOINT \
     && sudo mv $ARDUPILOT_ENTRYPOINT /ardupilot_entrypoint.sh
 
+RUN sudo apt-get update && sudo apt-get install -y --no-install-recommends flightgear \
+    && sudo rm -rf /var/lib/apt/lists/*
+
+# Debian/Ubuntu install fgfs to /usr/games, which isn't on the default PATH
+ENV PATH="${PATH}:/usr/games"
+
+COPY scripts/sim_launch.sh /usr/local/bin/sim_launch.sh
+
 ENTRYPOINT ["/ardupilot_entrypoint.sh"]
-CMD ["bash"]
+CMD ["sim_launch.sh"]

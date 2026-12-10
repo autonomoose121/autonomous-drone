@@ -24,6 +24,8 @@
 set -euo pipefail
 
 export HOST_UID=$(id -u) HOST_GID=$(id -g)
+export VIDEO_GID=$(getent group video | cut -d: -f3)
+export RENDER_GID=$(getent group render | cut -d: -f3)
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
