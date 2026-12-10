@@ -12,51 +12,15 @@ DroneTest::DroneTest() : Node("drone_test"), StateMachine(initialize_states()) {
 }
 
 void DroneTest::cb_state(const mavros_msgs::msg::State& msg) {
+    mavros_state_ = msg;
     if (msg.connected) { 
         this->find_state(constants::state_name::CONNECTED)->set_flag(constants::flags::CONNECTION_SECURED, true);
-        if (this->get_current_state()->get_name() == constants::state_name::CONNECTED &&
-            msg.mode != constants::GUIDED_MODE && !sent_mode_req) {
-            auto request = std::make_shared<mavros_msgs::srv::SetMode::Request>();
-            request->set__custom_mode(constants::GUIDED_MODE);
-            cli_set_mode_->async_send_request(request,
-            [this](rclcpp::Client<mavros_msgs::srv::SetMode>::SharedFuture future) {
-                auto response = future.get();
-                RCLCPP_INFO_STREAM(this->get_logger(), "SET_MODE request response - mode_sent = " << response->mode_sent);
-                sent_mode_req = false;
-            });
-            sent_mode_req = true;
-        }
     }
     if (msg.mode == constants::GUIDED_MODE) { 
         this->find_state(constants::state_name::MODE_SET)->set_flag(constants::flags::MODE_SET_SUCCESSFULLY, true);
-        if (this->get_current_state()->get_name() == constants::state_name::MODE_SET &&
-            !sent_arm_req) {
-            auto request = std::make_shared<mavros_msgs::srv::CommandBool::Request>();
-            request->set__value(true);
-            cli_arm_->async_send_request(request, 
-            [this](rclcpp::Client<mavros_msgs::srv::CommandBool>::SharedFuture future){
-                auto response = future.get();
-                RCLCPP_INFO_STREAM(this->get_logger(), "ARM request response : success = " << response->success);
-                sent_arm_req = response->success;
-            });
-            sent_arm_req = true;
-        }
     }
     if (msg.armed) { 
         this->find_state(constants::state_name::ARMED)->set_flag(constants::flags::ARMING_REQUEST_ACCEPTED, true);
-        if (this->get_current_state()->get_name() == constants::state_name::ARMED &&
-            !sent_takeoff_req) {
-            auto request = std::make_shared<mavros_msgs::srv::CommandTOL::Request>();
-            request->set__altitude(constants::DESIRED_ALT);
-            cli_takeoff_->async_send_request(request, 
-            [this](rclcpp::Client<mavros_msgs::srv::CommandTOL>::SharedFuture future){
-                auto response = future.get();
-                RCLCPP_INFO_STREAM(this->get_logger(), "TAKEOFF request response : success = " << response->success);
-                this->find_state(constants::state_name::TAKING_OFF)->set_flag(constants::flags::TAKEOFF_REQUEST_ACCEPTED, response->success);
-                sent_takeoff_req = response->success;
-            });
-            sent_takeoff_req = true;
-        }
     }
     if (msg.system_status == static_cast<int>(MAV_STATE::EMERGENCY)) {
         this->find_state(constants::state_name::EMERGENCY)->set_flag(constants::flags::EMERGENCY_INITIATED, true);
@@ -85,6 +49,43 @@ void DroneTest::cb_batt_state(const sensor_msgs::msg::BatteryState& msg) {}
 
 void DroneTest::cb_step() {
     this->step();
+    if (this->get_current_state()->get_name() == constants::state_name::CONNECTED &&
+            mavros_state_.mode != constants::GUIDED_MODE && !sent_mode_req) {
+            auto request = std::make_shared<mavros_msgs::srv::SetMode::Request>();
+            request->set__custom_mode(constants::GUIDED_MODE);
+            cli_set_mode_->async_send_request(request,
+            [this](rclcpp::Client<mavros_msgs::srv::SetMode>::SharedFuture future) {
+                auto response = future.get();
+                RCLCPP_INFO_STREAM(this->get_logger(), "SET_MODE request response - mode_sent = " << response->mode_sent);
+                sent_mode_req = false;
+            });
+            sent_mode_req = true;
+    }
+    if (this->get_current_state()->get_name() == constants::state_name::MODE_SET &&
+            !sent_arm_req) {
+            auto request = std::make_shared<mavros_msgs::srv::CommandBool::Request>();
+            request->set__value(true);
+            cli_arm_->async_send_request(request, 
+            [this](rclcpp::Client<mavros_msgs::srv::CommandBool>::SharedFuture future){
+                auto response = future.get();
+                RCLCPP_INFO_STREAM(this->get_logger(), "ARM request response : success = " << response->success);
+                sent_arm_req = response->success;
+            });
+            sent_arm_req = true;
+    }
+    if (this->get_current_state()->get_name() == constants::state_name::ARMED &&
+            !sent_takeoff_req) {
+            auto request = std::make_shared<mavros_msgs::srv::CommandTOL::Request>();
+            request->set__altitude(constants::DESIRED_ALT);
+            cli_takeoff_->async_send_request(request, 
+            [this](rclcpp::Client<mavros_msgs::srv::CommandTOL>::SharedFuture future){
+                auto response = future.get();
+                RCLCPP_INFO_STREAM(this->get_logger(), "TAKEOFF request response : success = " << response->success);
+                this->find_state(constants::state_name::TAKING_OFF)->set_flag(constants::flags::TAKEOFF_REQUEST_ACCEPTED, response->success);
+                sent_takeoff_req = response->success;
+            });
+            sent_takeoff_req = true;
+    }
 }
 
 void DroneTest::cb_land() {
