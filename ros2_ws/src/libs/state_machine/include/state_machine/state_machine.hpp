@@ -34,7 +34,6 @@ namespace state_machine {
       std::unordered_map<std::string, bool> flags_;
       bool initial_;
       bool final_;
-    
   };
   
   class StateMachine {
@@ -45,6 +44,7 @@ namespace state_machine {
 
     protected:
       void find_initial_state();
+      State* find_state(const std::string& state_name);
       void step();
 
       const std::vector<std::unique_ptr<State>>& get_states() const { return states_; }

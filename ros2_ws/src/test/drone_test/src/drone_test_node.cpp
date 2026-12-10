@@ -1,12 +1,101 @@
 #include "drone_test/drone_test_node.hpp"
+#include <mavlink/v2.0/minimal/minimal.hpp> 
 
 using namespace drone_test;
+using mavlink::minimal::MAV_STATE;
 
-DroneTest::DroneTest() : Node("drone_test") {
+DroneTest::DroneTest() : Node("drone_test"), StateMachine(initialize_states()) {
     initialize_clients();
     initialize_subs();
     initialize_pubs();
-    initialize_states();
+    initialize_timers();
+}
+
+void DroneTest::cb_state(const mavros_msgs::msg::State& msg) {
+    if (msg.connected) { 
+        this->find_state(constants::state_name::CONNECTED)->set_flag(constants::flags::CONNECTION_SECURED, true);
+        if (this->get_current_state()->get_name() == constants::state_name::CONNECTED &&
+            msg.mode != constants::GUIDED_MODE && !sent_mode_req) {
+            auto request = std::make_shared<mavros_msgs::srv::SetMode::Request>();
+            request->set__custom_mode(constants::GUIDED_MODE);
+            cli_set_mode_->async_send_request(request,
+            [this](rclcpp::Client<mavros_msgs::srv::SetMode>::SharedFuture future) {
+                auto response = future.get();
+                RCLCPP_INFO_STREAM(this->get_logger(), "SET_MODE request response - mode_sent = " << response->mode_sent);
+                sent_mode_req = false;
+            });
+            sent_mode_req = true;
+        }
+    }
+    if (msg.mode == constants::GUIDED_MODE) { 
+        this->find_state(constants::state_name::MODE_SET)->set_flag(constants::flags::MODE_SET_SUCCESSFULLY, true);
+        if (this->get_current_state()->get_name() == constants::state_name::MODE_SET &&
+            !sent_arm_req) {
+            auto request = std::make_shared<mavros_msgs::srv::CommandBool::Request>();
+            request->set__value(true);
+            cli_arm_->async_send_request(request, 
+            [this](rclcpp::Client<mavros_msgs::srv::CommandBool>::SharedFuture future){
+                auto response = future.get();
+                RCLCPP_INFO_STREAM(this->get_logger(), "ARM request response : success = " << response->success);
+                sent_arm_req = response->success;
+            });
+            sent_arm_req = true;
+        }
+    }
+    if (msg.armed) { 
+        this->find_state(constants::state_name::ARMED)->set_flag(constants::flags::ARMING_REQUEST_ACCEPTED, true);
+        if (this->get_current_state()->get_name() == constants::state_name::ARMED &&
+            !sent_takeoff_req) {
+            auto request = std::make_shared<mavros_msgs::srv::CommandTOL::Request>();
+            request->set__altitude(constants::DESIRED_ALT);
+            cli_takeoff_->async_send_request(request, 
+            [this](rclcpp::Client<mavros_msgs::srv::CommandTOL>::SharedFuture future){
+                auto response = future.get();
+                RCLCPP_INFO_STREAM(this->get_logger(), "TAKEOFF request response : success = " << response->success);
+                this->find_state(constants::state_name::TAKING_OFF)->set_flag(constants::flags::TAKEOFF_REQUEST_ACCEPTED, response->success);
+                sent_takeoff_req = response->success;
+            });
+            sent_takeoff_req = true;
+        }
+    }
+    if (msg.system_status == static_cast<int>(MAV_STATE::EMERGENCY)) {
+        this->find_state(constants::state_name::EMERGENCY)->set_flag(constants::flags::EMERGENCY_INITIATED, true);
+    }
+}
+
+void DroneTest::cb_extended_state(const mavros_msgs::msg::ExtendedState& msg) {
+    if (alt_hold_timer_started && msg.landed_state == mavros_msgs::msg::ExtendedState::LANDED_STATE_ON_GROUND) {
+        this->find_state(constants::state_name::LANDED)->set_flag(constants::flags::DESCEND_COMPLETED_SUCCESSFULLY, true);
+    }
+}
+
+void DroneTest::cb_pose(const geometry_msgs::msg::PoseStamped& msg) {
+    current_pose_ = msg;
+
+    if (current_pose_.pose.position.z >= constants::DESIRED_ALT - constants::ALT_ERR_RANGE &&
+        current_pose_.pose.position.z <= constants::DESIRED_ALT + constants::ALT_ERR_RANGE) {
+        this->find_state(constants::state_name::LANDED_IN_AIR)->set_flag(constants::flags::TAKEOFF_COMPLETED_SUCCESSFULLY, true);
+        if (!alt_hold_timer_started) {timer_land = this->create_timer(constants::ALT_HOLD_DURATION, [this](){ cb_land(); });}
+        alt_hold_timer_started = true;
+    }
+}
+
+void DroneTest::cb_twist(const geometry_msgs::msg::TwistStamped& msg) {}
+void DroneTest::cb_batt_state(const sensor_msgs::msg::BatteryState& msg) {}
+
+void DroneTest::cb_step() {
+    this->step();
+}
+
+void DroneTest::cb_land() {
+    auto request = std::make_shared<mavros_msgs::srv::SetMode::Request>();
+    request->set__custom_mode(constants::LAND);
+    cli_set_mode_->async_send_request(request,
+    [this](rclcpp::Client<mavros_msgs::srv::SetMode>::SharedFuture future) {
+        auto response = future.get();   // already complete, so this doesn't block
+        RCLCPP_INFO_STREAM(this->get_logger(), "SET_MODE request response : mode_sent = " << response->mode_sent);
+    });
+    timer_land->cancel();
 }
 
 void DroneTest::initialize_clients() {
@@ -44,34 +133,46 @@ void DroneTest::initialize_pubs() {
         rclcpp::QoS(constants::QOS_DEPTH));
 }
 
-void DroneTest::initialize_states() {
-    disconnected_.name = "disconnected";
-    disconnected_.next_state = &connected_;
-    disconnected_.flags[constants::flags::CONNECTION_SECURED] = false;
+void DroneTest::initialize_timers() {
+    timer_step = this->create_timer(constants::STEP_INTERVAL, [this](){ cb_step(); });
+}
 
-    connected_.name = "connected";
-    connected_.next_state = &mode_set_;
-    connected_.flags[constants::flags::MODE_SET_SUCCESSFULLY] = false;
+std::vector<std::unique_ptr<state_machine::State>> DroneTest::initialize_states() {
+    auto disconnected = std::make_unique<state_machine::State>(constants::state_name::DISCONNECTED, true, false);
+    auto connected = std::make_unique<state_machine::State>(constants::state_name::CONNECTED);
+    auto mode_set = std::make_unique<state_machine::State>(constants::state_name::MODE_SET);
+    auto armed = std::make_unique<state_machine::State>(constants::state_name::ARMED);
+    auto taking_off = std::make_unique<state_machine::State>(constants::state_name::TAKING_OFF);
+    auto landed_in_air = std::make_unique<state_machine::State>(constants::state_name::LANDED_IN_AIR);
+    auto landed = std::make_unique<state_machine::State>(constants::state_name::LANDED, false, true);
+    auto emergency = std::make_unique<state_machine::State>(constants::state_name::EMERGENCY, false, true);
 
-    mode_set_.name = "mode_set";
-    mode_set_.next_state = &armed_;
-    mode_set_.flags[constants::flags::ARMING_REQUEST_ACCEPTED] = false;
     
-    armed_.name = "armed";
-    armed_.next_state = &taking_off_;
-    armed_.flags[constants::flags::TAKEOFF_REQUEST_ACCEPTED] = false;
+    disconnected->add_transition_states({connected.get(), emergency.get()});
+    connected->add_transition_states({mode_set.get(), emergency.get()});
+    mode_set->add_transition_states({armed.get(), emergency.get()});
+    armed->add_transition_states({taking_off.get(), emergency.get()});
+    taking_off->add_transition_states({landed_in_air.get(), emergency.get()});
+    landed_in_air->add_transition_states({landed.get(), emergency.get()});
+    landed->add_transition_state(emergency.get());
+    
+    connected->add_flags({constants::flags::CONNECTION_SECURED});
+    mode_set->add_flags({constants::flags::MODE_SET_SUCCESSFULLY});
+    armed->add_flags({constants::flags::ARMING_REQUEST_ACCEPTED});
+    taking_off->add_flags({constants::flags::TAKEOFF_REQUEST_ACCEPTED});
+    landed_in_air->add_flags({constants::flags::TAKEOFF_COMPLETED_SUCCESSFULLY});
+    landed->add_flags({constants::flags::DESCEND_COMPLETED_SUCCESSFULLY});
+    emergency->add_flags({constants::flags::EMERGENCY_INITIATED});
+    
+    std::vector<std::unique_ptr<state_machine::State>> states;
+    states.push_back(std::move(disconnected));
+    states.push_back(std::move(connected));
+    states.push_back(std::move(mode_set));
+    states.push_back(std::move(armed));
+    states.push_back(std::move(taking_off));
+    states.push_back(std::move(landed_in_air));
+    states.push_back(std::move(landed));
+    states.push_back(std::move(emergency));
 
-    taking_off_.name = "taking_off";
-    taking_off_.next_state = &landed_in_air_;
-    taking_off_.flags[constants::flags::TAKEOFF_COMPLETED_SUCCESSFULLY] = false;
-
-    landed_in_air_.name = "landed_in_air";
-    landed_in_air_.next_state = &landed_;
-    landed_in_air_.flags[constants::flags::DESCEND_COMPLETED_SUCCESSFULLY] = false;
-
-    landed_.name = "landed";
-    landed_.next_state = nullptr;
-
-    emergency_.name = "emergency";
-    emergency_.next_state = nullptr;
+    return states;
 }

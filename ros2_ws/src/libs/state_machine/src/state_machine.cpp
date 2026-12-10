@@ -51,6 +51,15 @@ namespace state_machine {
         }
     }
 
+    State* StateMachine::find_state(const std::string& state_name) {
+        for (const auto& state : states_) {
+            if (state->get_name() == state_name) {
+                return state.get();
+            }
+        }
+        throw std::invalid_argument(state_name + " does not exist in the state machine");
+    }
+
     void StateMachine::step() {
         bool ready;
 
@@ -65,6 +74,7 @@ namespace state_machine {
 
             if (!ready) continue;
 
+            std::cout << "Transitioning from " << current_state_->get_name() << " to " << state->get_name() << "\n";
             current_state_=state;
 
             for (const auto& s : states_) {

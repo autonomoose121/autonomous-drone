@@ -9,47 +9,47 @@
 #include "mavros_msgs/srv/command_tol.hpp"
 #include "mavros_msgs/srv/set_mode.hpp"
 #include "mavros_msgs/srv/command_bool.hpp"
+#include "state_machine/state_machine.hpp"
 
 namespace drone_test {
     namespace constants {
         constexpr int QOS_DEPTH = 10;
-        constexpr auto MAX_ARMED_DURATION = std::chrono::seconds(10);
+        constexpr double DESIRED_ALT = 100;
+        constexpr double ALT_ERR_RANGE = 2;
+        constexpr auto ALT_HOLD_DURATION = std::chrono::seconds(10);
+        constexpr auto STEP_INTERVAL = std::chrono::milliseconds(50);
+        constexpr char GUIDED_MODE[] = "GUIDED";
+        constexpr char LAND[] = "LAND";
 
         namespace flags {
-            constexpr char CONNECTION_SECURED[] = "CONNECTION_SECURED";
-            constexpr char MODE_SET_SUCCESSFULLY[] = "MODE_SET_SUCCESSFULLY";
-            constexpr char ARMING_REQUEST_ACCEPTED[] = "ARMING_REQUEST_ACCEPTED";
-            constexpr char TAKEOFF_REQUEST_ACCEPTED[] = "TAKEOFF_REQUEST_ACCEPTED";
-            constexpr char TAKEOFF_COMPLETED_SUCCESSFULLY[] = "TAKEOFF_COMPLETED_SUCCESSFULLY";
-            constexpr char DESCEND_COMPLETED_SUCCESSFULLY[] = "DESCEND_COMPLETED_SUCCESSFULLY";
-            constexpr char EMERGENCY_INITIATED[] = "EMERGENCY_INITIATED";
+            constexpr char CONNECTION_SECURED[] = "connection_secured";
+            constexpr char MODE_SET_SUCCESSFULLY[] = "mode_set_successfully";
+            constexpr char ARMING_REQUEST_ACCEPTED[] = "arming_request_accepted";
+            constexpr char TAKEOFF_REQUEST_ACCEPTED[] = "takeoff_request_accepted";
+            constexpr char TAKEOFF_COMPLETED_SUCCESSFULLY[] = "takeoff_completed_successfully";
+            constexpr char DESCEND_COMPLETED_SUCCESSFULLY[] = "descend_completed_successfully";
+            constexpr char EMERGENCY_INITIATED[] = "emergency_initiated";
+        }
+
+        namespace state_name {
+            constexpr char DISCONNECTED[] = "disconnected";
+            constexpr char CONNECTED[] = "connected";
+            constexpr char MODE_SET[] = "mode_set";
+            constexpr char ARMED[] = "armed";
+            constexpr char TAKING_OFF[] = "taking_off";
+            constexpr char LANDED_IN_AIR[] = "landed_in_air";
+            constexpr char LANDED[] = "landed";
+            constexpr char EMERGENCY[] = "emergency";
         }
     }
 
-    struct State {
-        std::string name;
-        State* next_state;
-        std::unordered_map<std::string, bool> flags;
-        bool emergency = false;
-    };
-
-    class DroneTest : public rclcpp::Node {
+    class DroneTest : public rclcpp::Node ,protected state_machine::StateMachine {
         public:
             DroneTest();
             ~DroneTest() = default;
 
         private:
-
-            State disconnected_;
-            State connected_;
-            State mode_set_;
-            State armed_;
-            State taking_off_;
-            State landed_in_air_;
-            State landed_;
-            State emergency_;
-
-            mavros_msgs::msg::State current_state_;
+            mavros_msgs::msg::State mavros_state_;
             geometry_msgs::msg::PoseStamped current_pose_;
             geometry_msgs::msg::TwistStamped current_twist_;
             mavros_msgs::msg::ExtendedState current_extended_state_;
@@ -58,6 +58,11 @@ namespace drone_test {
             rclcpp::Client<mavros_msgs::srv::SetMode>::SharedPtr cli_set_mode_;
             rclcpp::Client<mavros_msgs::srv::CommandBool>::SharedPtr cli_arm_;
             rclcpp::Client<mavros_msgs::srv::CommandTOL>::SharedPtr cli_takeoff_;
+
+            bool sent_mode_req = false;
+            bool sent_arm_req = false;
+            bool sent_takeoff_req = false;
+            bool alt_hold_timer_started = false;
 
             rclcpp::Subscription<mavros_msgs::msg::State>::SharedPtr sub_state_;
             rclcpp::Subscription<geometry_msgs::msg::PoseStamped>::SharedPtr sub_pose_;
@@ -68,16 +73,24 @@ namespace drone_test {
             rclcpp::Publisher<geometry_msgs::msg::PoseStamped>::SharedPtr pub_target_pose_;
             rclcpp::Publisher<geometry_msgs::msg::TwistStamped>::SharedPtr pub_target_twist_;
 
+            rclcpp::TimerBase::SharedPtr timer_step;
+            rclcpp::TimerBase::SharedPtr timer_land;
+
+
             void cb_state(const mavros_msgs::msg::State& msg);
             void cb_pose(const geometry_msgs::msg::PoseStamped& msg);
             void cb_twist(const geometry_msgs::msg::TwistStamped& msg);
             void cb_extended_state(const mavros_msgs::msg::ExtendedState& msg);
             void cb_batt_state(const sensor_msgs::msg::BatteryState& msg);
 
+            void cb_step();
+            void cb_land();
+
             void initialize_clients();
             void initialize_subs();
             void initialize_pubs();
-            void initialize_states();
-            void transition();
+            void initialize_timers();
+
+            static std::vector<std::unique_ptr<state_machine::State>> initialize_states();
     };
 }
