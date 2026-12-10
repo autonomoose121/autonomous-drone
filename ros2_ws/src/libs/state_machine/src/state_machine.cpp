@@ -26,7 +26,7 @@ namespace state_machine {
 
     void State::add_flags(const std::vector<std::string>& flags) {
         for (const auto& flag : flags) {
-            flags_.emplace(flag, false);
+            flags_.emplace(flag, false);    // emplace leaves an existing flag unchanged
         }
     }
 
@@ -35,6 +35,7 @@ namespace state_machine {
     }
 
     void StateMachine::find_initial_state() {
+        // Count initial states so we can reject zero or more than one.
         int initial_counter = 0;
         for (const auto &state : states_) {
             if (state->is_initial()) {
@@ -61,8 +62,11 @@ namespace state_machine {
     }
 
     void StateMachine::step() {
+        if (current_state_->is_final()) { return; }
+        
         bool ready;
 
+        // Check next states in the order they were added; the first fully flagged one wins.
         for (const State* state : current_state_->get_transition_states()) {
             ready = true;
             for (const auto& pair : state->get_flags()) {
@@ -77,6 +81,8 @@ namespace state_machine {
             std::cout << "Transitioning from " << current_state_->get_name() << " to " << state->get_name() << "\n";
             current_state_=state;
 
+            // Reset the new state's flags so they must be set again before it can be re-entered.
+            // current_state_ is const, so the owning non-const pointer is found in states_.
             for (const auto& s : states_) {
                 if (s.get() == current_state_) {
                     for (const auto& pair : state->get_flags()) {
