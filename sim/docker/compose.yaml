@@ -19,9 +19,9 @@ services:
       - /tmp/.X11-unix:/tmp/.X11-unix:rw                 # X11 socket is mounted so GUIs can work in the container
 
     devices:
-      - /dev/dri:/dev/dri
+      - /dev/dri:/dev/dri                                # GPU access for FlightGear's hardware-accelerated rendering
 
-    group_add:
+    group_add:                                           # Host video/render GIDs (exported by container_start_up.sh) so the user can open /dev/dri
       - "${VIDEO_GID}"
       - "${RENDER_GID}"
 

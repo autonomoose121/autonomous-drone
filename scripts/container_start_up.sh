@@ -4,6 +4,8 @@
 #
 # - Exports the host user's UID/GID (HOST_UID, HOST_GID) so the container
 #   user matches the host user, keeping file ownership on bind mounts correct.
+# - Exports the host's video/render group IDs (VIDEO_GID, RENDER_GID) so the
+#   sim container can use the GPU (/dev/dri) for FlightGear.
 # - Resolves the repo root so the script works from any directory.
 # - Picks the compose file:
 #     default  docker/compose.yaml      (dev container, service: drone-docker)

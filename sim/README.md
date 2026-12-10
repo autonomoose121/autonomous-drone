@@ -4,20 +4,23 @@ The simulation enables the testing of the autonomous stack independent of the ha
 
 ```
 dev container                                    sim container
-┌───────────────────────────────────────┐        ┌─────────────────────┐
-│ ┌────────────┐  ROS 2  ┌────────────┐ │MAVLink │ ┌─────────────────┐ │
-│ │ autonomous │◀───────▶│   MAVROS   │◀┼────────┼▶│ ArduCopter SITL │ │
-│ │   stack    │  (DDS)  │            │ │tcp:5762│ └─────────────────┘ │
-│ └────────────┘         └────────────┘ │        │          ▲          │
-└───────────────────────────────────────┘        │          │ MAVLink  │
-                                                 │          │ tcp:5760 │
-                                                 │          ▼          │
-                                                 │ ┌─────────────────┐ │
-                                                 │ │    MAVProxy     │ │
-                                                 │ │  (console/map)  │ │
-                                                 │ └─────────────────┘ │
-                                                 └─────────────────────┘
+┌───────────────────────────────────────┐        ┌──────────────────────────┐
+│ ┌────────────┐  ROS 2  ┌────────────┐ │MAVLink │ ┌─────────────────┐      │
+│ │ autonomous │◀───────▶│   MAVROS   │◀┼────────┼▶│ ArduCopter SITL │      │
+│ │   stack    │  (DDS)  │            │ │tcp:5762│ └─────────────────┘      │
+│ └────────────┘         └────────────┘ │        │    ▲            │        │
+└───────────────────────────────────────┘        │    │ MAVLink    │ FDM    │
+                                                 │    │ tcp:5760   │ (UDP)  │
+                                                 │    ▼            ▼        │
+                                                 │ ┌────────┐  ┌──────────┐ │
+                                                 │ │MAVProxy│  │FlightGear│ │
+                                                 │ │console/│  │ 3D view  │ │
+                                                 │ │  map   │  │          │ │
+                                                 │ └────────┘  └──────────┘ │
+                                                 └──────────────────────────┘
 ```
+
+FlightGear only visualises the copter: SITL sends it the vehicle state, and it does not feed anything back into the simulation.
 
 SITL runs in its own Docker container. See [docker/README.md](docker/README.md) for how it is built and configured.
 
@@ -33,7 +36,7 @@ xhost +local:
 ./scripts/container_start_up.sh --sim run --rm sim-docker
 ```
 
-This starts a simulated ArduCopter with the MAVProxy console and map windows. Press `Ctrl+C` to stop it. See [docker/README.md](docker/README.md#running-sitl) for more options.
+This runs [sim_launch.sh](scripts/sim_launch.sh), which starts a simulated ArduCopter at Keflavík airport (BIKF) and opens three windows: the MAVProxy console, the map and the FlightGear 3D view. Press `Ctrl+C` to stop everything. See [docker/README.md](docker/README.md#running-sitl) for more options.
 
 ## Basic MAVProxy commands
 
@@ -66,6 +69,9 @@ With SITL running, start your autonomous stack (containing MAVROS) from inside t
 
 ```bash
 ./scripts/stack_sitl_connect.sh -f <path_to_launch_file>
+
+# e.g. MAVROS + the state machine test node
+./scripts/stack_sitl_connect.sh -f launch/test_launch.py
 ```
 
 The [script](../scripts/stack_sitl_connect.sh) launches the nodes according to the launch file and waits until MAVROS reports a connection to the autopilot, then requests all telemetry streams at 10 Hz (SITL does not send every stream by default).
