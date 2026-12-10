@@ -28,4 +28,12 @@ def generate_launch_description():
                 },
             ],
         ),
+
+        Node(
+            package='drone_test',
+            executable='drone_test_node',
+            output='screen',
+            mulate_tty=True,
+        ),
+
     ])
