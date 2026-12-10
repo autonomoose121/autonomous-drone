@@ -33,7 +33,7 @@ def generate_launch_description():
             package='drone_test',
             executable='drone_test_node',
             output='screen',
-            mulate_tty=True,
+            emulate_tty=True,
         ),
 
     ])
