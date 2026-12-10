@@ -1,3 +1,11 @@
+/**
+ * @file drone_test_node.hpp
+ * @brief ROS 2 node that runs an autonomous takeoff -> hover -> land test through MAVROS.
+ *
+ * The node drives the flight sequence with a state machine. MAVROS topic callbacks
+ * set the flags of the next state, and a periodic step timer moves the machine
+ * forward and sends the MAVROS service request that the current state needs.
+ */
 #pragma once
 #include <chrono>
 #include "rclcpp/rclcpp.hpp"
@@ -12,15 +20,17 @@
 #include "state_machine/state_machine.hpp"
 
 namespace drone_test {
+    /// Tuning values and names used by the drone test node.
     namespace constants {
-        constexpr int QOS_DEPTH = 10;
-        constexpr double DESIRED_ALT = 100;
-        constexpr double ALT_ERR_RANGE = 2;
-        constexpr auto ALT_HOLD_DURATION = std::chrono::seconds(10);
-        constexpr auto STEP_INTERVAL = std::chrono::milliseconds(50);
-        constexpr char GUIDED_MODE[] = "GUIDED";
-        constexpr char LAND[] = "LAND";
+        constexpr int QOS_DEPTH = 10;                                       ///< History depth for reliable topics.
+        constexpr double DESIRED_ALT = 100;                                 ///< Takeoff target altitude (m).
+        constexpr double ALT_ERR_RANGE = 2;                                 ///< Allowed +/- error around DESIRED_ALT (m).
+        constexpr auto ALT_HOLD_DURATION = std::chrono::seconds(10);        ///< How long to hover before landing.
+        constexpr auto STEP_INTERVAL = std::chrono::milliseconds(50);       ///< State machine step period.
+        constexpr char GUIDED_MODE[] = "GUIDED";                            ///< ArduPilot flight mode for commanded flight.
+        constexpr char LAND[] = "LAND";                                     ///< ArduPilot flight mode for landing.
 
+        /// Flag names. A state is entered once all of its flags are true.
         namespace flags {
             constexpr char CONNECTION_SECURED[] = "connection_secured";
             constexpr char MODE_SET_SUCCESSFULLY[] = "mode_set_successfully";
@@ -31,6 +41,7 @@ namespace drone_test {
             constexpr char EMERGENCY_INITIATED[] = "emergency_initiated";
         }
 
+        /// Names of the states in the flight sequence.
         namespace state_name {
             constexpr char DISCONNECTED[] = "disconnected";
             constexpr char CONNECTED[] = "connected";
@@ -43,47 +54,70 @@ namespace drone_test {
         }
     }
 
+    /**
+     * @brief Flies one takeoff, hover and land sequence on an ArduPilot vehicle via MAVROS.
+     *
+     * Sequence: disconnected -> connected -> mode_set -> armed -> taking_off
+     * -> landed_in_air -> landed. Any state can move to emergency.
+     */
     class DroneTest : public rclcpp::Node ,protected state_machine::StateMachine {
         public:
+            /// Builds the state machine and sets up clients, subscriptions, publishers and timers.
             DroneTest();
             ~DroneTest() = default;
 
         private:
+            // Latest messages received from MAVROS.
             mavros_msgs::msg::State mavros_state_;
             geometry_msgs::msg::PoseStamped current_pose_;
             geometry_msgs::msg::TwistStamped current_twist_;
             mavros_msgs::msg::ExtendedState current_extended_state_;
             sensor_msgs::msg::BatteryState current_battery_state_;
 
+            // MAVROS service clients.
             rclcpp::Client<mavros_msgs::srv::SetMode>::SharedPtr cli_set_mode_;
             rclcpp::Client<mavros_msgs::srv::CommandBool>::SharedPtr cli_arm_;
             rclcpp::Client<mavros_msgs::srv::CommandTOL>::SharedPtr cli_takeoff_;
 
+            // Guards so each request is only sent once while it is pending.
             bool sent_mode_req = false;
             bool sent_arm_req = false;
             bool sent_takeoff_req = false;
-            bool alt_hold_timer_started = false;
+            bool alt_hold_timer_started = false;    ///< True once target altitude was reached and the hover timer began.
 
+            // MAVROS topic subscriptions.
             rclcpp::Subscription<mavros_msgs::msg::State>::SharedPtr sub_state_;
             rclcpp::Subscription<geometry_msgs::msg::PoseStamped>::SharedPtr sub_pose_;
             rclcpp::Subscription<geometry_msgs::msg::TwistStamped>::SharedPtr sub_twist_;
             rclcpp::Subscription<mavros_msgs::msg::ExtendedState>::SharedPtr sub_extended_state_;
             rclcpp::Subscription<sensor_msgs::msg::BatteryState>::SharedPtr sub_battery_state_;
             
+            // Setpoint publishers (not used yet).
             rclcpp::Publisher<geometry_msgs::msg::PoseStamped>::SharedPtr pub_target_pose_;
             rclcpp::Publisher<geometry_msgs::msg::TwistStamped>::SharedPtr pub_target_twist_;
 
-            rclcpp::TimerBase::SharedPtr timer_step;
-            rclcpp::TimerBase::SharedPtr timer_land;
+            rclcpp::TimerBase::SharedPtr timer_step;    ///< Runs cb_step() every STEP_INTERVAL.
+            rclcpp::TimerBase::SharedPtr timer_land;    ///< One-shot hover timer that triggers cb_land().
 
-
+            /// Stores the MAVROS state and sets the connected, mode, armed and emergency flags.
             void cb_state(const mavros_msgs::msg::State& msg);
+
+            /// Stores the local pose and starts the hover timer once the target altitude is reached.
             void cb_pose(const geometry_msgs::msg::PoseStamped& msg);
+
+            /// Local velocity callback (not used yet).
             void cb_twist(const geometry_msgs::msg::TwistStamped& msg);
+
+            /// Sets the landed flag when the vehicle is on the ground after the hover.
             void cb_extended_state(const mavros_msgs::msg::ExtendedState& msg);
+
+            /// Battery callback (not used yet).
             void cb_batt_state(const sensor_msgs::msg::BatteryState& msg);
 
+            /// Steps the state machine and sends the service request the current state needs.
             void cb_step();
+
+            /// Switches to LAND mode after the hover and cancels the hover timer.
             void cb_land();
 
             void initialize_clients();
@@ -91,6 +125,10 @@ namespace drone_test {
             void initialize_pubs();
             void initialize_timers();
 
+            /**
+             * @brief Builds the flight sequence states, their transitions and their flags.
+             * @return The states, with disconnected as the initial state.
+             */
             static std::vector<std::unique_ptr<state_machine::State>> initialize_states();
     };
 }

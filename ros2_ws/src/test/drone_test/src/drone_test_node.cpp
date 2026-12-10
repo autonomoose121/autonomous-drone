@@ -13,6 +13,7 @@ DroneTest::DroneTest() : Node("drone_test"), StateMachine(initialize_states()) {
 
 void DroneTest::cb_state(const mavros_msgs::msg::State& msg) {
     mavros_state_ = msg;
+    // Set the flag of each state whose condition is now met; step() handles the transition.
     if (msg.connected) { 
         this->find_state(constants::state_name::CONNECTED)->set_flag(constants::flags::CONNECTION_SECURED, true);
     }
@@ -28,6 +29,7 @@ void DroneTest::cb_state(const mavros_msgs::msg::State& msg) {
 }
 
 void DroneTest::cb_extended_state(const mavros_msgs::msg::ExtendedState& msg) {
+    // Only count "on ground" after the hover began, so the pre-takeoff ground state is ignored.
     if (alt_hold_timer_started && msg.landed_state == mavros_msgs::msg::ExtendedState::LANDED_STATE_ON_GROUND) {
         this->find_state(constants::state_name::LANDED)->set_flag(constants::flags::DESCEND_COMPLETED_SUCCESSFULLY, true);
     }
@@ -36,9 +38,11 @@ void DroneTest::cb_extended_state(const mavros_msgs::msg::ExtendedState& msg) {
 void DroneTest::cb_pose(const geometry_msgs::msg::PoseStamped& msg) {
     current_pose_ = msg;
 
+    // Within ALT_ERR_RANGE of the target altitude counts as takeoff complete.
     if (current_pose_.pose.position.z >= constants::DESIRED_ALT - constants::ALT_ERR_RANGE &&
         current_pose_.pose.position.z <= constants::DESIRED_ALT + constants::ALT_ERR_RANGE) {
         this->find_state(constants::state_name::LANDED_IN_AIR)->set_flag(constants::flags::TAKEOFF_COMPLETED_SUCCESSFULLY, true);
+        // Start the hover timer only the first time the altitude is reached.
         if (!alt_hold_timer_started) {timer_land = this->create_timer(constants::ALT_HOLD_DURATION, [this](){ cb_land(); });}
         alt_hold_timer_started = true;
     }
@@ -49,6 +53,8 @@ void DroneTest::cb_batt_state(const sensor_msgs::msg::BatteryState& msg) {}
 
 void DroneTest::cb_step() {
     this->step();
+
+    // CONNECTED: ask for GUIDED mode. sent_mode_req is cleared after each reply, so it retries until the mode changes.
     if (this->get_current_state()->get_name() == constants::state_name::CONNECTED &&
             mavros_state_.mode != constants::GUIDED_MODE && !sent_mode_req) {
             auto request = std::make_shared<mavros_msgs::srv::SetMode::Request>();
@@ -61,6 +67,7 @@ void DroneTest::cb_step() {
             });
             sent_mode_req = true;
     }
+    // MODE_SET: arm the vehicle. Retries if the arm request is rejected.
     if (this->get_current_state()->get_name() == constants::state_name::MODE_SET &&
             !sent_arm_req) {
             auto request = std::make_shared<mavros_msgs::srv::CommandBool::Request>();
@@ -73,6 +80,7 @@ void DroneTest::cb_step() {
             });
             sent_arm_req = true;
     }
+    // ARMED: take off to DESIRED_ALT. An accepted request sets the flag that moves to TAKING_OFF.
     if (this->get_current_state()->get_name() == constants::state_name::ARMED &&
             !sent_takeoff_req) {
             auto request = std::make_shared<mavros_msgs::srv::CommandTOL::Request>();
@@ -96,7 +104,7 @@ void DroneTest::cb_land() {
         auto response = future.get();   // already complete, so this doesn't block
         RCLCPP_INFO_STREAM(this->get_logger(), "SET_MODE request response : mode_sent = " << response->mode_sent);
     });
-    timer_land->cancel();
+    timer_land->cancel();   // make the hover timer one-shot
 }
 
 void DroneTest::initialize_clients() {
@@ -139,6 +147,7 @@ void DroneTest::initialize_timers() {
 }
 
 std::vector<std::unique_ptr<state_machine::State>> DroneTest::initialize_states() {
+    // State(name, initial, final)
     auto disconnected = std::make_unique<state_machine::State>(constants::state_name::DISCONNECTED, true, false);
     auto connected = std::make_unique<state_machine::State>(constants::state_name::CONNECTED);
     auto mode_set = std::make_unique<state_machine::State>(constants::state_name::MODE_SET);
@@ -148,7 +157,7 @@ std::vector<std::unique_ptr<state_machine::State>> DroneTest::initialize_states(
     auto landed = std::make_unique<state_machine::State>(constants::state_name::LANDED, false, true);
     auto emergency = std::make_unique<state_machine::State>(constants::state_name::EMERGENCY, false, true);
 
-    
+    // Allowed transitions: a linear flight sequence, with emergency reachable from every state.
     disconnected->add_transition_states({connected.get(), emergency.get()});
     connected->add_transition_states({mode_set.get(), emergency.get()});
     mode_set->add_transition_states({armed.get(), emergency.get()});
@@ -157,6 +166,7 @@ std::vector<std::unique_ptr<state_machine::State>> DroneTest::initialize_states(
     landed_in_air->add_transition_states({landed.get(), emergency.get()});
     landed->add_transition_state(emergency.get());
     
+    // Flags that must all be true to enter each state.
     connected->add_flags({constants::flags::CONNECTION_SECURED});
     mode_set->add_flags({constants::flags::MODE_SET_SUCCESSFULLY});
     armed->add_flags({constants::flags::ARMING_REQUEST_ACCEPTED});
