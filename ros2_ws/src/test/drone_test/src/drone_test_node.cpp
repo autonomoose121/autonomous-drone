@@ -54,6 +54,8 @@ void DroneTest::cb_batt_state(const sensor_msgs::msg::BatteryState& msg) {}
 void DroneTest::cb_step() {
     this->step();
 
+    // Start a request's send timer only if it is not already pending and the service is up.
+    // CONNECTED: request GUIDED mode.
     if (this->get_current_state()->get_name() == constants::state_name::CONNECTED) {
         if (cli_state_mode == ClientState::RequestNotSent || 
             cli_state_mode == ClientState::RequestFailed) {
@@ -64,6 +66,7 @@ void DroneTest::cb_step() {
         }
     }
 
+    // MODE_SET: arm.
     if (this->get_current_state()->get_name() == constants::state_name::MODE_SET) {
         if (cli_state_arm == ClientState::RequestNotSent || 
             cli_state_arm == ClientState::RequestFailed) {
@@ -73,6 +76,7 @@ void DroneTest::cb_step() {
         }
     }
     
+    // ARMED: take off to DESIRED_ALT.
     if (this->get_current_state()->get_name() == constants::state_name::ARMED) {
         if (cli_state_takeoff == ClientState::RequestNotSent || 
             cli_state_takeoff == ClientState::RequestFailed) {
@@ -81,6 +85,7 @@ void DroneTest::cb_step() {
             }
         }
     }
+    // LANDED_IN_AIR after the hover: request LAND mode.
     if (get_current_state()->get_name() == constants::state_name::LANDED_IN_AIR && alt_hold_completed) {
         if (cli_state_mode == ClientState::RequestNotSent || cli_state_mode == ClientState::RequestFailed) {
             if (timer_send_mode_req->is_canceled() && cli_set_mode_->service_is_ready()) {
@@ -93,7 +98,7 @@ void DroneTest::cb_step() {
 
 void DroneTest::cb_land() {
     alt_hold_completed = true;
-    cli_state_mode = ClientState::RequestNotSent;
+    cli_state_mode = ClientState::RequestNotSent;   // Reset so the SetMode client can be used again for LAND.
     timer_land->cancel();
 }
 
@@ -110,7 +115,7 @@ void DroneTest::cb_send_mode_req(const std::string& mode) {
     cli_state_mode = ClientState::WaitingForResponse;
     timeout_send_mode_req->reset();
 
-    timer_send_mode_req->cancel();
+    timer_send_mode_req->cancel();   // Send once; cb_step() starts the timer again if a retry is needed.
 }
 
 void DroneTest::cb_send_arm_req() {
@@ -126,7 +131,7 @@ void DroneTest::cb_send_arm_req() {
     cli_state_arm = ClientState::WaitingForResponse;
     timeout_send_arm_req->reset();
 
-    timer_send_arm_req->cancel();
+    timer_send_arm_req->cancel();   // Send once; cb_step() starts the timer again if a retry is needed.
 }
 
 void DroneTest::cb_send_takeoff_req() {
@@ -143,7 +148,7 @@ void DroneTest::cb_send_takeoff_req() {
     cli_state_takeoff = ClientState::WaitingForResponse;
     timeout_send_takeoff_req->reset();
 
-    timer_send_takeoff_req->cancel();
+    timer_send_takeoff_req->cancel();   // Send once; cb_step() starts the timer again if a retry is needed.
 }
 
 void DroneTest::cb_timeout_send_mode_req() {
@@ -220,6 +225,7 @@ void DroneTest::initialize_timers() {
     timeout_send_arm_req = this->create_timer(constants::TIMEOUT_CLI_REQ, [this](){ cb_timeout_send_arm_req(); });
     timeout_send_takeoff_req = this->create_timer(constants::TIMEOUT_CLI_REQ, [this](){ cb_timeout_send_takeoff_req(); });
 
+    // Request and timeout timers start stopped; cb_step() and the send callbacks start them.
     timer_send_mode_req->cancel();
     timer_send_arm_req->cancel();
     timer_send_takeoff_req->cancel();

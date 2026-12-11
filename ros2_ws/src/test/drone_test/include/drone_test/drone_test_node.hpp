@@ -4,7 +4,9 @@
  *
  * The node drives the flight sequence with a state machine. MAVROS topic callbacks
  * set the flags of the next state, and a periodic step timer moves the machine
- * forward and sends the MAVROS service request that the current state needs.
+ * forward and starts the send timer for the MAVROS service request that the
+ * current state needs. Each request has its own send timer and timeout timer,
+ * and a request that fails or times out is sent again.
  */
 #pragma once
 #include <chrono>
@@ -26,9 +28,9 @@ namespace drone_test {
         constexpr double DESIRED_ALT = 100;                                 ///< Takeoff target altitude (m).
         constexpr double ALT_ERR_RANGE = 2;                                 ///< Allowed +/- error around DESIRED_ALT (m).
         constexpr auto ALT_HOLD_DURATION = std::chrono::seconds(10);        ///< How long to hover before landing.
-        constexpr auto INTERVAL_TRANSITION = std::chrono::milliseconds(50);       ///< State machine step period.
-        constexpr auto INTERVAL_CLI_REQ = std::chrono::milliseconds(100);
-        constexpr auto TIMEOUT_CLI_REQ = std::chrono::seconds(1);
+        constexpr auto INTERVAL_TRANSITION = std::chrono::milliseconds(50); ///< State machine step period.
+        constexpr auto INTERVAL_CLI_REQ = std::chrono::milliseconds(100);   ///< Delay before a service request is sent once its send timer starts.
+        constexpr auto TIMEOUT_CLI_REQ = std::chrono::seconds(1);           ///< How long to wait for a service response before the request counts as failed.
         constexpr char GUIDED_MODE[] = "GUIDED";                            ///< ArduPilot flight mode for commanded flight.
         constexpr char LAND[] = "LAND";                                     ///< ArduPilot flight mode for landing.
 
@@ -56,11 +58,12 @@ namespace drone_test {
         }
     }
 
+    /// Progress of one service request. RequestNotSent and RequestFailed let cb_step() send the request again.
     enum class ClientState {
-        RequestNotSent,
-        WaitingForResponse,
-        RequestFailed,
-        RequestSuccessful
+        RequestNotSent,         ///< No request sent yet, or reset for a new request.
+        WaitingForResponse,     ///< Request sent; the timeout timer is running.
+        RequestFailed,          ///< Rejected or timed out; it will be sent again.
+        RequestSuccessful       ///< Accepted.
     };
 
     /**
@@ -88,13 +91,13 @@ namespace drone_test {
             rclcpp::Client<mavros_msgs::srv::CommandBool>::SharedPtr cli_arm_;
             rclcpp::Client<mavros_msgs::srv::CommandTOL>::SharedPtr cli_takeoff_;
 
-            // Guards so each request is only sent once while it is pending.
+            // Progress of each service client's current request. One request at a time per client.
             ClientState cli_state_mode = ClientState::RequestNotSent;
             ClientState cli_state_arm = ClientState::RequestNotSent;
             ClientState cli_state_takeoff = ClientState::RequestNotSent;
 
-            bool alt_hold_timer_started = false;
-            bool alt_hold_completed = false;
+            bool alt_hold_timer_started = false;    ///< True once target altitude was reached and the hover timer began.
+            bool alt_hold_completed = false;        ///< True once the hover ended; cb_step() then requests LAND mode.
 
             // MAVROS topic subscriptions.
             rclcpp::Subscription<mavros_msgs::msg::State>::SharedPtr sub_state_;
@@ -109,9 +112,11 @@ namespace drone_test {
 
             rclcpp::TimerBase::SharedPtr timer_step;    ///< Runs cb_step() every INTERVAL_TRANSITION.
             rclcpp::TimerBase::SharedPtr timer_land;    ///< One-shot hover timer that triggers cb_land().
+            // Send timers: cb_step() starts one, and it sends its request once, then cancels itself.
             rclcpp::TimerBase::SharedPtr timer_send_mode_req;
             rclcpp::TimerBase::SharedPtr timer_send_arm_req;
             rclcpp::TimerBase::SharedPtr timer_send_takeoff_req;
+            // Timeout timers: started when a request is sent. They mark the request failed if no response came within TIMEOUT_CLI_REQ.
             rclcpp::TimerBase::SharedPtr timeout_send_mode_req;
             rclcpp::TimerBase::SharedPtr timeout_send_arm_req;
             rclcpp::TimerBase::SharedPtr timeout_send_takeoff_req;
@@ -131,19 +136,26 @@ namespace drone_test {
             /// Battery callback (not used yet).
             void cb_batt_state(const sensor_msgs::msg::BatteryState& msg);
 
-            /// Steps the state machine and sends the service request the current state needs.
+            /// Steps the state machine and starts the send timer for the request the current state needs, if it is not sent or has failed.
             void cb_step();
 
-            /// Switches to LAND mode after the hover and cancels the hover timer.
+            /// Marks the hover as done so cb_step() requests LAND mode, then cancels the hover timer.
             void cb_land();
 
-            std::string target_mode_;
+            std::string target_mode_;    ///< Mode that the next SetMode request asks for (GUIDED or LAND).
+
+            /// Sends a SetMode request. It succeeds only if MAVROS reports `mode` when the response arrives.
             void cb_send_mode_req(const std::string& mode);
+            /// Sends an arm request.
             void cb_send_arm_req();
+            /// Sends a takeoff request to DESIRED_ALT and sets the TAKEOFF_REQUEST_ACCEPTED flag from the response.
             void cb_send_takeoff_req();
 
+            /// If the SetMode request is still waiting, drops it and marks it failed. Otherwise cancels the timeout timer.
             void cb_timeout_send_mode_req();
+            /// If the arm request is still waiting, drops it and marks it failed. Otherwise cancels the timeout timer.
             void cb_timeout_send_arm_req();
+            /// If the takeoff request is still waiting, drops it and marks it failed. Otherwise cancels the timeout timer.
             void cb_timeout_send_takeoff_req();
 
             void initialize_clients();
