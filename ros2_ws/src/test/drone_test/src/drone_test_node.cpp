@@ -54,57 +54,126 @@ void DroneTest::cb_batt_state(const sensor_msgs::msg::BatteryState& msg) {}
 void DroneTest::cb_step() {
     this->step();
 
-    // CONNECTED: ask for GUIDED mode. sent_mode_req is cleared after each reply, so it retries until the mode changes.
-    if (this->get_current_state()->get_name() == constants::state_name::CONNECTED &&
-            mavros_state_.mode != constants::GUIDED_MODE && !sent_mode_req) {
-            auto request = std::make_shared<mavros_msgs::srv::SetMode::Request>();
-            request->set__custom_mode(constants::GUIDED_MODE);
-            cli_set_mode_->async_send_request(request,
-            [this](rclcpp::Client<mavros_msgs::srv::SetMode>::SharedFuture future) {
-                auto response = future.get();
-                RCLCPP_INFO_STREAM(this->get_logger(), "SET_MODE request response - mode_sent = " << response->mode_sent);
-                sent_mode_req = false;
-            });
-            sent_mode_req = true;
+    if (this->get_current_state()->get_name() == constants::state_name::CONNECTED) {
+        if (cli_state_mode == ClientState::RequestNotSent || 
+            cli_state_mode == ClientState::RequestFailed) {
+            if (timer_send_mode_req->is_canceled() && cli_set_mode_->service_is_ready()) {
+                target_mode_ = constants::GUIDED_MODE;
+                timer_send_mode_req->reset();
+            }
+        }
     }
-    // MODE_SET: arm the vehicle. Retries if the arm request is rejected.
-    if (this->get_current_state()->get_name() == constants::state_name::MODE_SET &&
-            !sent_arm_req) {
-            auto request = std::make_shared<mavros_msgs::srv::CommandBool::Request>();
-            request->set__value(true);
-            cli_arm_->async_send_request(request, 
-            [this](rclcpp::Client<mavros_msgs::srv::CommandBool>::SharedFuture future){
-                auto response = future.get();
-                RCLCPP_INFO_STREAM(this->get_logger(), "ARM request response : success = " << response->success);
-                sent_arm_req = response->success;
-            });
-            sent_arm_req = true;
+
+    if (this->get_current_state()->get_name() == constants::state_name::MODE_SET) {
+        if (cli_state_arm == ClientState::RequestNotSent || 
+            cli_state_arm == ClientState::RequestFailed) {
+            if (timer_send_arm_req->is_canceled() && cli_arm_->service_is_ready()) {
+                timer_send_arm_req->reset();
+            }
+        }
     }
-    // ARMED: take off to DESIRED_ALT. An accepted request sets the flag that moves to TAKING_OFF.
-    if (this->get_current_state()->get_name() == constants::state_name::ARMED &&
-            !sent_takeoff_req) {
-            auto request = std::make_shared<mavros_msgs::srv::CommandTOL::Request>();
-            request->set__altitude(constants::DESIRED_ALT);
-            cli_takeoff_->async_send_request(request, 
-            [this](rclcpp::Client<mavros_msgs::srv::CommandTOL>::SharedFuture future){
-                auto response = future.get();
-                RCLCPP_INFO_STREAM(this->get_logger(), "TAKEOFF request response : success = " << response->success);
-                this->find_state(constants::state_name::TAKING_OFF)->set_flag(constants::flags::TAKEOFF_REQUEST_ACCEPTED, response->success);
-                sent_takeoff_req = response->success;
-            });
-            sent_takeoff_req = true;
+    
+    if (this->get_current_state()->get_name() == constants::state_name::ARMED) {
+        if (cli_state_takeoff == ClientState::RequestNotSent || 
+            cli_state_takeoff == ClientState::RequestFailed) {
+            if (timer_send_takeoff_req->is_canceled() && cli_takeoff_->service_is_ready()) {
+                timer_send_takeoff_req->reset();
+            }
+        }
+    }
+    if (get_current_state()->get_name() == constants::state_name::LANDED_IN_AIR && alt_hold_completed) {
+        if (cli_state_mode == ClientState::RequestNotSent || cli_state_mode == ClientState::RequestFailed) {
+            if (timer_send_mode_req->is_canceled() && cli_set_mode_->service_is_ready()) {
+                target_mode_ = constants::LAND;
+                timer_send_mode_req->reset();
+            }
+        }
     }
 }
 
 void DroneTest::cb_land() {
+    alt_hold_completed = true;
+    cli_state_mode = ClientState::RequestNotSent;
+    timer_land->cancel();
+}
+
+void DroneTest::cb_send_mode_req(const std::string& mode) {
     auto request = std::make_shared<mavros_msgs::srv::SetMode::Request>();
-    request->set__custom_mode(constants::LAND);
+    request->set__custom_mode(mode);
     cli_set_mode_->async_send_request(request,
-    [this](rclcpp::Client<mavros_msgs::srv::SetMode>::SharedFuture future) {
-        auto response = future.get();   // already complete, so this doesn't block
-        RCLCPP_INFO_STREAM(this->get_logger(), "SET_MODE request response : mode_sent = " << response->mode_sent);
+    [this, mode](rclcpp::Client<mavros_msgs::srv::SetMode>::SharedFuture future) {
+        auto response = future.get();
+        RCLCPP_INFO_STREAM(this->get_logger(), "SET_MODE request response - mode_sent = " << response->mode_sent);
+        cli_state_mode = mavros_state_.mode == mode ? ClientState::RequestSuccessful : ClientState::RequestFailed;
     });
-    timer_land->cancel();   // make the hover timer one-shot
+
+    cli_state_mode = ClientState::WaitingForResponse;
+    timeout_send_mode_req->reset();
+
+    timer_send_mode_req->cancel();
+}
+
+void DroneTest::cb_send_arm_req() {
+    auto request = std::make_shared<mavros_msgs::srv::CommandBool::Request>();
+    request->set__value(true);
+    cli_arm_->async_send_request(request, 
+    [this](rclcpp::Client<mavros_msgs::srv::CommandBool>::SharedFuture future){
+        auto response = future.get();
+        RCLCPP_INFO_STREAM(this->get_logger(), "ARM request response : success = " << response->success);
+        cli_state_arm = response->success ? ClientState::RequestSuccessful : ClientState::RequestFailed;
+    });
+
+    cli_state_arm = ClientState::WaitingForResponse;
+    timeout_send_arm_req->reset();
+
+    timer_send_arm_req->cancel();
+}
+
+void DroneTest::cb_send_takeoff_req() {
+    auto request = std::make_shared<mavros_msgs::srv::CommandTOL::Request>();
+    request->set__altitude(constants::DESIRED_ALT);
+    cli_takeoff_->async_send_request(request, 
+    [this](rclcpp::Client<mavros_msgs::srv::CommandTOL>::SharedFuture future){
+        auto response = future.get();
+        RCLCPP_INFO_STREAM(this->get_logger(), "TAKEOFF request response : success = " << response->success);
+        this->find_state(constants::state_name::TAKING_OFF)->set_flag(constants::flags::TAKEOFF_REQUEST_ACCEPTED, response->success);
+        cli_state_takeoff = response->success ? ClientState::RequestSuccessful : ClientState::RequestFailed;
+    });
+
+    cli_state_takeoff = ClientState::WaitingForResponse;
+    timeout_send_takeoff_req->reset();
+
+    timer_send_takeoff_req->cancel();
+}
+
+void DroneTest::cb_timeout_send_mode_req() {
+    if (cli_state_mode != ClientState::WaitingForResponse) {
+        timeout_send_mode_req->cancel();
+    } else {
+        RCLCPP_ERROR_STREAM(this->get_logger(), "Timeout for SetMode request reached");
+        cli_set_mode_->prune_pending_requests();
+        cli_state_mode = ClientState::RequestFailed;
+    }
+}
+
+void DroneTest::cb_timeout_send_arm_req() {
+    if (cli_state_arm != ClientState::WaitingForResponse) {
+        timeout_send_arm_req->cancel();
+    } else {
+        RCLCPP_ERROR_STREAM(this->get_logger(), "Timeout for Arm request reached");
+        cli_arm_->prune_pending_requests();
+        cli_state_arm = ClientState::RequestFailed;
+    }
+}
+
+void DroneTest::cb_timeout_send_takeoff_req() {
+    if (cli_state_takeoff != ClientState::WaitingForResponse) {
+        timeout_send_takeoff_req->cancel();
+    } else {
+        RCLCPP_ERROR_STREAM(this->get_logger(), "Timeout for TakeOff request reached");
+        cli_takeoff_->prune_pending_requests();
+        cli_state_takeoff = ClientState::RequestFailed;
+    }
 }
 
 void DroneTest::initialize_clients() {
@@ -143,7 +212,20 @@ void DroneTest::initialize_pubs() {
 }
 
 void DroneTest::initialize_timers() {
-    timer_step = this->create_timer(constants::STEP_INTERVAL, [this](){ cb_step(); });
+    timer_step = this->create_timer(constants::INTERVAL_TRANSITION, [this](){ cb_step(); });
+    timer_send_mode_req = this->create_timer(constants::INTERVAL_CLI_REQ, [this](){ cb_send_mode_req(target_mode_); });
+    timer_send_arm_req = this->create_timer(constants::INTERVAL_CLI_REQ, [this](){ cb_send_arm_req(); });
+    timer_send_takeoff_req = this->create_timer(constants::INTERVAL_CLI_REQ, [this](){ cb_send_takeoff_req(); });
+    timeout_send_mode_req = this->create_timer(constants::TIMEOUT_CLI_REQ, [this](){ cb_timeout_send_mode_req(); });
+    timeout_send_arm_req = this->create_timer(constants::TIMEOUT_CLI_REQ, [this](){ cb_timeout_send_arm_req(); });
+    timeout_send_takeoff_req = this->create_timer(constants::TIMEOUT_CLI_REQ, [this](){ cb_timeout_send_takeoff_req(); });
+
+    timer_send_mode_req->cancel();
+    timer_send_arm_req->cancel();
+    timer_send_takeoff_req->cancel();
+    timeout_send_mode_req->cancel();
+    timeout_send_arm_req->cancel();
+    timeout_send_takeoff_req->cancel();
 }
 
 std::vector<std::unique_ptr<state_machine::State>> DroneTest::initialize_states() {

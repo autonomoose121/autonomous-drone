@@ -26,7 +26,9 @@ namespace drone_test {
         constexpr double DESIRED_ALT = 100;                                 ///< Takeoff target altitude (m).
         constexpr double ALT_ERR_RANGE = 2;                                 ///< Allowed +/- error around DESIRED_ALT (m).
         constexpr auto ALT_HOLD_DURATION = std::chrono::seconds(10);        ///< How long to hover before landing.
-        constexpr auto STEP_INTERVAL = std::chrono::milliseconds(50);       ///< State machine step period.
+        constexpr auto INTERVAL_TRANSITION = std::chrono::milliseconds(50);       ///< State machine step period.
+        constexpr auto INTERVAL_CLI_REQ = std::chrono::milliseconds(100);
+        constexpr auto TIMEOUT_CLI_REQ = std::chrono::seconds(1);
         constexpr char GUIDED_MODE[] = "GUIDED";                            ///< ArduPilot flight mode for commanded flight.
         constexpr char LAND[] = "LAND";                                     ///< ArduPilot flight mode for landing.
 
@@ -54,6 +56,13 @@ namespace drone_test {
         }
     }
 
+    enum class ClientState {
+        RequestNotSent,
+        WaitingForResponse,
+        RequestFailed,
+        RequestSuccessful
+    };
+
     /**
      * @brief Flies one takeoff, hover and land sequence on an ArduPilot vehicle via MAVROS.
      *
@@ -80,10 +89,12 @@ namespace drone_test {
             rclcpp::Client<mavros_msgs::srv::CommandTOL>::SharedPtr cli_takeoff_;
 
             // Guards so each request is only sent once while it is pending.
-            bool sent_mode_req = false;
-            bool sent_arm_req = false;
-            bool sent_takeoff_req = false;
-            bool alt_hold_timer_started = false;    ///< True once target altitude was reached and the hover timer began.
+            ClientState cli_state_mode = ClientState::RequestNotSent;
+            ClientState cli_state_arm = ClientState::RequestNotSent;
+            ClientState cli_state_takeoff = ClientState::RequestNotSent;
+
+            bool alt_hold_timer_started = false;
+            bool alt_hold_completed = false;
 
             // MAVROS topic subscriptions.
             rclcpp::Subscription<mavros_msgs::msg::State>::SharedPtr sub_state_;
@@ -96,8 +107,14 @@ namespace drone_test {
             rclcpp::Publisher<geometry_msgs::msg::PoseStamped>::SharedPtr pub_target_pose_;
             rclcpp::Publisher<geometry_msgs::msg::TwistStamped>::SharedPtr pub_target_twist_;
 
-            rclcpp::TimerBase::SharedPtr timer_step;    ///< Runs cb_step() every STEP_INTERVAL.
+            rclcpp::TimerBase::SharedPtr timer_step;    ///< Runs cb_step() every INTERVAL_TRANSITION.
             rclcpp::TimerBase::SharedPtr timer_land;    ///< One-shot hover timer that triggers cb_land().
+            rclcpp::TimerBase::SharedPtr timer_send_mode_req;
+            rclcpp::TimerBase::SharedPtr timer_send_arm_req;
+            rclcpp::TimerBase::SharedPtr timer_send_takeoff_req;
+            rclcpp::TimerBase::SharedPtr timeout_send_mode_req;
+            rclcpp::TimerBase::SharedPtr timeout_send_arm_req;
+            rclcpp::TimerBase::SharedPtr timeout_send_takeoff_req;
 
             /// Stores the MAVROS state and sets the connected, mode, armed and emergency flags.
             void cb_state(const mavros_msgs::msg::State& msg);
@@ -119,6 +136,15 @@ namespace drone_test {
 
             /// Switches to LAND mode after the hover and cancels the hover timer.
             void cb_land();
+
+            std::string target_mode_;
+            void cb_send_mode_req(const std::string& mode);
+            void cb_send_arm_req();
+            void cb_send_takeoff_req();
+
+            void cb_timeout_send_mode_req();
+            void cb_timeout_send_arm_req();
+            void cb_timeout_send_takeoff_req();
 
             void initialize_clients();
             void initialize_subs();
