@@ -40,15 +40,18 @@ trap 'kill "${LAUNCH_PID}" 2>/dev/null || true' EXIT
 # Poll /mavros/state until its `connected` field is True. Each attempt reads
 # one message (giving up after 5s) and keeps only the value from the first
 # line of output. `|| true` stops a failed attempt from ending the script.
-# Note: TIMEOUT is the number of attempts, so the real wait can be longer
-# than TIMEOUT seconds when individual attempts hit their 5s limit.
+# Note: TIMEOUT is a wall-clock limit in seconds; each attempt is capped at
+# 5s, or at the time remaining if that is less.
 TIMEOUT=60
-for ((i = 0; i < TIMEOUT; i++)); do
-    CONNECTED=$(timeout 5 ros2 topic echo --once --field connected /mavros/state 2>/dev/null | awk 'NR==1 {print $1}' || true)
+DEADLINE=$((SECONDS + TIMEOUT))
+CONNECTED=""
+while (( SECONDS < DEADLINE )); do
+    REMAINING=$((DEADLINE - SECONDS))
+    CONNECTED=$(timeout "$(( REMAINING < 5 ? REMAINING : 5 ))" ros2 topic echo --once --field connected /mavros/state 2>/dev/null | awk 'NR==1 {print $1}' || true)
     [[ "${CONNECTED}" == "True" ]] && break
     sleep 1
 done
-[[ "${CONNECTED:-}" == "True" ]] || { echo "MAVROS did not connect within ${TIMEOUT}s" >&2; exit 1; }
+[[ "${CONNECTED}" == "True" ]] || { echo "MAVROS did not connect within ${TIMEOUT}s" >&2; exit 1; }
 
 # --- Request telemetry -------------------------------------------------------
 # SITL does not send every telemetry group by default. stream_id 0 means
