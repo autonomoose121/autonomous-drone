@@ -14,7 +14,6 @@
 #include "mavros_msgs/msg/state.hpp"
 #include "geometry_msgs/msg/twist_stamped.hpp"
 #include "geometry_msgs/msg/pose_stamped.hpp"
-#include "mavros_msgs/msg/extended_state.hpp"
 #include "sensor_msgs/msg/battery_state.hpp"
 #include "mavros_msgs/srv/command_tol.hpp"
 #include "mavros_msgs/srv/set_mode.hpp"
@@ -83,7 +82,6 @@ namespace drone_test {
             mavros_msgs::msg::State mavros_state_;
             geometry_msgs::msg::PoseStamped current_pose_;
             geometry_msgs::msg::TwistStamped current_twist_;
-            mavros_msgs::msg::ExtendedState current_extended_state_;
             sensor_msgs::msg::BatteryState current_battery_state_;
 
             // MAVROS service clients.
@@ -103,7 +101,6 @@ namespace drone_test {
             rclcpp::Subscription<mavros_msgs::msg::State>::SharedPtr sub_state_;
             rclcpp::Subscription<geometry_msgs::msg::PoseStamped>::SharedPtr sub_pose_;
             rclcpp::Subscription<geometry_msgs::msg::TwistStamped>::SharedPtr sub_twist_;
-            rclcpp::Subscription<mavros_msgs::msg::ExtendedState>::SharedPtr sub_extended_state_;
             rclcpp::Subscription<sensor_msgs::msg::BatteryState>::SharedPtr sub_battery_state_;
             
             // Setpoint publishers (not used yet).
@@ -123,7 +120,7 @@ namespace drone_test {
             rclcpp::TimerBase::SharedPtr timeout_send_arm_req;
             rclcpp::TimerBase::SharedPtr timeout_send_takeoff_req;
 
-            /// Stores the MAVROS state and sets the connected, mode, armed and emergency flags.
+            /// Stores the MAVROS state and sets the connected, mode, armed, landed and emergency flags.
             void cb_state(const mavros_msgs::msg::State& msg);
 
             /// Stores the local pose and starts the hover timer once the target altitude is reached.
@@ -131,9 +128,6 @@ namespace drone_test {
 
             /// Local velocity callback (not used yet).
             void cb_twist(const geometry_msgs::msg::TwistStamped& msg);
-
-            /// Sets the landed flag once the vehicle is on the ground and disarmed in the LAND mode commanded after the hover.
-            void cb_extended_state(const mavros_msgs::msg::ExtendedState& msg);
 
             /// Battery callback (not used yet).
             void cb_batt_state(const sensor_msgs::msg::BatteryState& msg);

@@ -23,17 +23,14 @@ void DroneTest::cb_state(const mavros_msgs::msg::State& msg) {
     if (msg.armed) { 
         this->find_state(constants::state_name::ARMED)->set_flag(constants::flags::ARMING_REQUEST_ACCEPTED, true);
     }
-    if (msg.system_status == static_cast<int>(MAV_STATE::EMERGENCY)) {
-        this->find_state(constants::state_name::EMERGENCY)->set_flag(constants::flags::EMERGENCY_INITIATED, true);
-    }
-}
-
-void DroneTest::cb_extended_state(const mavros_msgs::msg::ExtendedState& msg) {
-    // Landed = on the ground + disarmed + land mode + hover completed successfully
-    if (msg.landed_state == mavros_msgs::msg::ExtendedState::LANDED_STATE_ON_GROUND) {
-        if (alt_hold_completed && !mavros_state_.armed && mavros_state_.mode == constants::LAND) {
+    if (msg.mode == constants::LAND) {
+        // Landed = disarmed + land mode + hover completed successfully
+        if (alt_hold_completed && !msg.armed) {
             this->find_state(constants::state_name::LANDED)->set_flag(constants::flags::DESCEND_COMPLETED_SUCCESSFULLY, true);
         }
+    }
+    if (msg.system_status == static_cast<int>(MAV_STATE::EMERGENCY)) {
+        this->find_state(constants::state_name::EMERGENCY)->set_flag(constants::flags::EMERGENCY_INITIATED, true);
     }
 }
 
@@ -206,10 +203,6 @@ void DroneTest::initialize_subs() {
     sub_twist_ = this->create_subscription<geometry_msgs::msg::TwistStamped>(
         "/mavros/local_position/velocity_local", rclcpp::SensorDataQoS(),
         [this](const geometry_msgs::msg::TwistStamped& msg) { cb_twist(msg); });
-
-    sub_extended_state_ = this->create_subscription<mavros_msgs::msg::ExtendedState>(
-        "/mavros/extended_state", rclcpp::QoS(constants::QOS_DEPTH),
-        [this](const mavros_msgs::msg::ExtendedState& msg) { cb_extended_state(msg); });
 
     sub_battery_state_ = this->create_subscription<sensor_msgs::msg::BatteryState>(
         "/mavros/battery", rclcpp::SensorDataQoS(),
