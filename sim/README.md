@@ -78,4 +78,22 @@ With SITL running, start your autonomous stack (containing MAVROS) from inside t
 
 The [script](../scripts/stack_sitl_connect.sh) launches the nodes according to the launch file and waits until MAVROS reports a connection to the autopilot, then requests all telemetry streams at 10 Hz (SITL does not send every stream by default).
 
+`-f` must be the first argument. Anything after the launch file path is passed straight to `ros2 launch` as launch arguments (`name:=value`).
+
 > **Note:** Always start the simulation before running the autonomous stack. Otherwise MAVROS has nothing to connect to, and the script gives up after about 60 seconds.
+
+### Running the stack on another machine (e.g. the Raspberry Pi)
+
+The stack does not have to run on the PC that runs SITL. To run it on the Pi over WiFi, point MAVROS at the PC with the `fcu_url` launch argument (the default in [test_launch.py](../ros2_ws/launch/test_launch.py) is `tcp://127.0.0.1:5762`):
+
+```bash
+# On the Pi, inside the dev container, from the repo root
+./scripts/stack_sitl_connect.sh -f ros2_ws/launch/test_launch.py fcu_url:=tcp://<pc_hostname>.local:5762
+
+# Or with the PC's IP address
+./scripts/stack_sitl_connect.sh -f ros2_ws/launch/test_launch.py fcu_url:=tcp://<pc_ip>:5762
+```
+
+- **Name resolution:** `<pc_hostname>.local` is resolved over mDNS, so avahi-daemon must be running on both the PC and the Pi (see [Container setup](../docker/README.md#container-setup)). Check from the Pi with `getent hosts <pc_hostname>.local`. If it does not resolve (e.g. the router blocks multicast), use the IP instead.
+- **Reachability:** port `5762` on the PC must be reachable from the Pi. Allow it through the PC's firewall if one is enabled (e.g. `sudo ufw allow 5762/tcp`), and check from the Pi with `nc -zv <pc_hostname>.local 5762`.
+- **Latency:** over WiFi, MAVROS's parameter download is slower and may log `PR: got an unsolicited param value` and `TM: RTT too high for timesync` messages. These are harmless. Turning off WiFi power saving on the Pi (`sudo iw dev wlan0 set power_save off`) usually reduces the latency.
