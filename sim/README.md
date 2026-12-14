@@ -20,16 +20,17 @@ dev container                                    sim container
                                                  └──────────────────────────┘
 ```
 
-FlightGear only visualises the copter: SITL sends it the vehicle state, and it does not feed anything back into the simulation.
+Unfotunately the ArduPilot SITL only provides 2D maps for visualization. To get around this issue FlighGear has been integrated into the stack. Flightgear is supported by SITL and does nothing apart from providing a 3D visualization of the ArduPilot SITL. It does not enhace the existing physics or provide any extra feedback whatsoever to ArduPilot SITL.
 
 SITL runs in its own Docker container. See [docker/README.md](docker/README.md) for how it is built and configured.
 
 ## Quick start
 
-From a terminal on your PC (not inside a container):
+From a terminal on your PC (not inside a container) run the following commands from the repo root:
 
 ```bash
 # Allow the container to open windows on your display (once per host session)
+# (This command can technically be run anywhere in the host pc)
 xhost +local:
 
 # Run SITL in the foreground (add --build to rebuild the image first)
@@ -68,10 +69,11 @@ SITL listens for MAVLink on TCP ports on the host (the sim container uses host n
 With SITL running, start your autonomous stack (containing MAVROS) from inside the [dev container](../docker/README.md):
 
 ```bash
+# (Run this command from the repo root)
 ./scripts/stack_sitl_connect.sh -f <path_to_launch_file>
 
-# e.g. MAVROS + the state machine test node
-./scripts/stack_sitl_connect.sh -f launch/test_launch.py
+# e.g. MAVROS + the test node
+./scripts/stack_sitl_connect.sh -f ros2_ws/launch/test_launch.py
 ```
 
 The [script](../scripts/stack_sitl_connect.sh) launches the nodes according to the launch file and waits until MAVROS reports a connection to the autopilot, then requests all telemetry streams at 10 Hz (SITL does not send every stream by default).

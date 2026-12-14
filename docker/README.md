@@ -24,7 +24,7 @@ VS Code builds the image, starts the container and opens the repo at `/home/auto
 
 ### Option 2: Start-up script
 
-The script sets `HOST_UID`/`HOST_GID` to your host user's IDs and passes all arguments straight to `docker compose`. Run it from anywhere.
+The script sets `HOST_UID`/`HOST_GID` to your host user's IDs and passes all arguments straight to `docker compose`. Run it from the repo root.
 
 ```bash
 # Build (if needed) and start the container in the background

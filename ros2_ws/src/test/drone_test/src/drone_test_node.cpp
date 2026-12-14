@@ -109,6 +109,7 @@ void DroneTest::cb_send_mode_req(const std::string& mode) {
     [this, mode](rclcpp::Client<mavros_msgs::srv::SetMode>::SharedFuture future) {
         auto response = future.get();
         RCLCPP_INFO_STREAM(this->get_logger(), "SET_MODE request response - mode_sent = " << response->mode_sent);
+        // mode_sent only means MAVROS forwarded the request, not that the FCU switched mode, so check the reported mode instead.
         cli_state_mode = mavros_state_.mode == mode ? ClientState::RequestSuccessful : ClientState::RequestFailed;
     });
 
@@ -225,7 +226,7 @@ void DroneTest::initialize_timers() {
     timeout_send_arm_req = this->create_timer(constants::TIMEOUT_CLI_REQ, [this](){ cb_timeout_send_arm_req(); });
     timeout_send_takeoff_req = this->create_timer(constants::TIMEOUT_CLI_REQ, [this](){ cb_timeout_send_takeoff_req(); });
 
-    // Request and timeout timers start stopped; cb_step() and the send callbacks start them.
+    // Request and timeout timers are created stopped; cb_step() and the send callbacks start them.
     timer_send_mode_req->cancel();
     timer_send_arm_req->cancel();
     timer_send_takeoff_req->cancel();

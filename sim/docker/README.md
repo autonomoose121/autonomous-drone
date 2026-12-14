@@ -11,10 +11,11 @@ ArduPilot SITL runs in its own Docker container, separate from the [dev containe
 
 ## Running SITL
 
-Open up the terminal in your PC (not the container!) and use the start-up script with `--sim` as the **first** argument. It sets `HOST_UID`/`HOST_GID` to your host user's IDs and `VIDEO_GID`/`RENDER_GID` to your host's GPU group IDs, and passes the remaining arguments straight to `docker compose`. Run it from anywhere.
+Open up the terminal in your PC (not the container!) and use the start-up script with `--sim` as the **first** argument. It sets `HOST_UID`/`HOST_GID` to your host user's IDs and `VIDEO_GID`/`RENDER_GID` to your host's GPU group IDs, and passes the remaining arguments straight to `docker compose`. Run it from the repo root.
 
 ```bash
 # Allow the container to open windows on your display (once per host session)
+# (This command can technically be run anywhere in the host pc)
 xhost +local:
 
 # Build (if needed) and run SITL in the foreground

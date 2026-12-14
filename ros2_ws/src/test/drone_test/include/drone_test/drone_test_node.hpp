@@ -62,15 +62,15 @@ namespace drone_test {
     enum class ClientState {
         RequestNotSent,         ///< No request sent yet, or reset for a new request.
         WaitingForResponse,     ///< Request sent; the timeout timer is running.
-        RequestFailed,          ///< Rejected or timed out; it will be sent again.
-        RequestSuccessful       ///< Accepted.
+        RequestFailed,          ///< Request has been rejected / timeout has been reached.
+        RequestSuccessful       ///< Request has been accepted.
     };
 
     /**
-     * @brief Flies one takeoff, hover and land sequence on an ArduPilot vehicle via MAVROS.
+     * @brief Flies one takeoff -> hover -> land sequence via MAVROS.
      *
      * Sequence: disconnected -> connected -> mode_set -> armed -> taking_off
-     * -> landed_in_air -> landed. Any state can move to emergency.
+     * -> landed_in_air -> landed. Any state can trigger emergency.
      */
     class DroneTest : public rclcpp::Node ,protected state_machine::StateMachine {
         public:
@@ -112,10 +112,12 @@ namespace drone_test {
 
             rclcpp::TimerBase::SharedPtr timer_step;    ///< Runs cb_step() every INTERVAL_TRANSITION.
             rclcpp::TimerBase::SharedPtr timer_land;    ///< One-shot hover timer that triggers cb_land().
+
             // Send timers: cb_step() starts one, and it sends its request once, then cancels itself.
             rclcpp::TimerBase::SharedPtr timer_send_mode_req;
             rclcpp::TimerBase::SharedPtr timer_send_arm_req;
             rclcpp::TimerBase::SharedPtr timer_send_takeoff_req;
+
             // Timeout timers: started when a request is sent. They mark the request failed if no response came within TIMEOUT_CLI_REQ.
             rclcpp::TimerBase::SharedPtr timeout_send_mode_req;
             rclcpp::TimerBase::SharedPtr timeout_send_arm_req;
