@@ -29,9 +29,11 @@ void DroneTest::cb_state(const mavros_msgs::msg::State& msg) {
 }
 
 void DroneTest::cb_extended_state(const mavros_msgs::msg::ExtendedState& msg) {
-    // Only count "on ground" after the hover began, so the pre-takeoff ground state is ignored.
-    if (alt_hold_timer_started && msg.landed_state == mavros_msgs::msg::ExtendedState::LANDED_STATE_ON_GROUND) {
-        this->find_state(constants::state_name::LANDED)->set_flag(constants::flags::DESCEND_COMPLETED_SUCCESSFULLY, true);
+    // Landed = on the ground + disarmed + land mode + hover completed successfully
+    if (msg.landed_state == mavros_msgs::msg::ExtendedState::LANDED_STATE_ON_GROUND) {
+        if (alt_hold_completed && !mavros_state_.armed && mavros_state_.mode == constants::LAND) {
+            this->find_state(constants::state_name::LANDED)->set_flag(constants::flags::DESCEND_COMPLETED_SUCCESSFULLY, true);
+        }
     }
 }
 
@@ -86,7 +88,8 @@ void DroneTest::cb_step() {
         }
     }
     // LANDED_IN_AIR after the hover: request LAND mode.
-    if (get_current_state()->get_name() == constants::state_name::LANDED_IN_AIR && alt_hold_completed) {
+    if (get_current_state()->get_name() == constants::state_name::LANDED_IN_AIR && alt_hold_completed
+        && mavros_state_.armed) {
         if (cli_state_mode == ClientState::RequestNotSent || cli_state_mode == ClientState::RequestFailed) {
             if (timer_send_mode_req->is_canceled() && cli_set_mode_->service_is_ready()) {
                 target_mode_ = constants::LAND;
@@ -97,7 +100,10 @@ void DroneTest::cb_step() {
 }
 
 void DroneTest::cb_land() {
-    alt_hold_completed = true;
+    if (current_pose_.pose.position.z >= constants::DESIRED_ALT - constants::ALT_ERR_RANGE &&
+        current_pose_.pose.position.z <= constants::DESIRED_ALT + constants::ALT_ERR_RANGE) {
+        alt_hold_completed = true;
+    }
     cli_state_mode = ClientState::RequestNotSent;   // Reset so the SetMode client can be used again for LAND.
     timer_land->cancel();
 }

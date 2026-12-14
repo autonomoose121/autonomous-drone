@@ -132,7 +132,7 @@ namespace drone_test {
             /// Local velocity callback (not used yet).
             void cb_twist(const geometry_msgs::msg::TwistStamped& msg);
 
-            /// Sets the landed flag when the vehicle is on the ground after the hover.
+            /// Sets the landed flag once the vehicle is on the ground and disarmed in the LAND mode commanded after the hover.
             void cb_extended_state(const mavros_msgs::msg::ExtendedState& msg);
 
             /// Battery callback (not used yet).
@@ -141,7 +141,7 @@ namespace drone_test {
             /// Steps the state machine and starts the send timer for the request the current state needs, if it is not sent or has failed.
             void cb_step();
 
-            /// Marks the hover as done so cb_step() requests LAND mode, then cancels the hover timer.
+            /// Ends the hover provided the drone is at the desired altitude so cb_step() requests LAND mode, then cancels the hover timer.
             void cb_land();
 
             std::string target_mode_;    ///< Mode that the next SetMode request asks for (GUIDED or LAND).
