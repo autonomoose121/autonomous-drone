@@ -19,6 +19,7 @@ while [[ $# -gt 0 ]]; do
             # Fail early if no path was given or the file does not exist.
             [[ -n "${LAUNCH_PATH}" && -f "${LAUNCH_PATH}" ]] || { echo "Launch file missing or not found" >&2; exit 1; }
             shift 2
+            break
             ;;
         *) usage ;;
     esac
@@ -29,7 +30,7 @@ done
 # --- Start MAVROS ------------------------------------------------------------
 # Run the launch in the background so this script can keep going and
 # configure the stream rate once MAVROS is connected.
-ros2 launch "${LAUNCH_PATH}" &
+ros2 launch "${LAUNCH_PATH}" "${@}" &
 LAUNCH_PID=$!
 
 # Make sure the launch process is stopped whenever this script exits
