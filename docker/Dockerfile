@@ -35,7 +35,7 @@ RUN apt-get update && apt-get install -y \
     && /opt/ros/${ROS_DISTRO}/lib/mavros/install_geographiclib_datasets.sh \
     && rm -rf /var/lib/apt/lists/*
 
-# mDNS (.local) name resolution, e.g. tcp://main-chick.local:5762.
+# mDNS (.local) name resolution, e.g. tcp://<host_username>.local:5762.
 # Lookups go through the host's avahi-daemon via its mounted socket.
 RUN apt-get update && apt-get install -y \
     --no-install-recommends libnss-mdns \
