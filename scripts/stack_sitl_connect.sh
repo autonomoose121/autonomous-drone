@@ -3,14 +3,19 @@
 # MAVROS reports a connection to the autopilot, then asks the autopilot to
 # stream all telemetry groups so MAVROS receives data on every topic.
 #
-# Usage: stack_sitl_connect.sh -f <launch_file>
+# Usage: stack_sitl_connect.sh -f <launch_file> [launch_arg:=value ...]
+#
+# -f must come first. Everything after the launch file path is passed
+# unchanged to `ros2 launch`, e.g. fcu_url:=tcp://<hostname>.local:5762.
 
 set -euo pipefail
 
-usage() { echo "Usage: $0 -f <launch_file>" >&2; exit 1; }
+usage() { echo "Usage: $0 -f <launch_file> [launch_arg:=value ...]" >&2; exit 1; }
 
 # --- Argument parsing --------------------------------------------------------
-# -f <launch_file>: path to the ROS 2 launch file that starts MAVROS.
+# -f <launch_file>: path to the ROS 2 launch file that starts MAVROS. It must
+# be the first argument; parsing stops after it and the remaining arguments
+# are kept in "$@" for `ros2 launch`.
 LAUNCH_PATH=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -19,6 +24,7 @@ while [[ $# -gt 0 ]]; do
             # Fail early if no path was given or the file does not exist.
             [[ -n "${LAUNCH_PATH}" && -f "${LAUNCH_PATH}" ]] || { echo "Launch file missing or not found" >&2; exit 1; }
             shift 2
+            # Stop here: whatever is left are launch arguments.
             break
             ;;
         *) usage ;;

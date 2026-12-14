@@ -43,6 +43,7 @@ The script sets `HOST_UID`/`HOST_GID` to your host user's IDs and passes all arg
 
 - **Repo mount:** the repository root is mounted at `/home/auto-drone/autonomous-drone` (also the working directory). Changes are shared with the host in both directions.
 - **Networking:** `network_mode: host`, `ipc: host` and `pid: host` so ROS 2 / DDS discovery works with the host and other machines on the network.
+- **mDNS (`.local` names):** the image includes `libnss-mdns`, and the host's `/run/avahi-daemon` directory (which holds avahi-daemon's socket) is mounted, so the container can resolve names such as `<hostname>.local` (e.g. in a MAVROS `fcu_url`). This requires avahi-daemon to be running on the host (`systemctl status avahi-daemon`).
 - **ROS domain:** `ROS_DOMAIN_ID=89`, to avoid clashing with other ROS 2 systems on the same network.
 - **GUIs:** the X11 socket and `DISPLAY` are passed through so tools like RViz and Gazebo can open windows. You may need to allow local connections on the host first:
   ```bash
