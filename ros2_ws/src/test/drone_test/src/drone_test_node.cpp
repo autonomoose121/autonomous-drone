@@ -247,12 +247,12 @@ std::vector<std::unique_ptr<state_machine::State>> DroneTest::initialize_states(
     auto emergency = std::make_unique<state_machine::State>(constants::state_name::EMERGENCY, false, true);
 
     // Allowed transitions: a linear flight sequence, with emergency reachable from every state.
-    disconnected->add_transition_states({connected.get(), emergency.get()});
-    connected->add_transition_states({mode_set.get(), emergency.get()});
-    mode_set->add_transition_states({armed.get(), emergency.get()});
-    armed->add_transition_states({taking_off.get(), emergency.get()});
-    taking_off->add_transition_states({landed_in_air.get(), emergency.get()});
-    landed_in_air->add_transition_states({landed.get(), emergency.get()});
+    disconnected->add_transition_states({emergency.get(), connected.get()});
+    connected->add_transition_states({emergency.get(), mode_set.get()});
+    mode_set->add_transition_states({emergency.get(), armed.get()});
+    armed->add_transition_states({emergency.get(), taking_off.get()});
+    taking_off->add_transition_states({emergency.get(), landed_in_air.get()});
+    landed_in_air->add_transition_states({emergency.get(), landed.get()});
     landed->add_transition_state(emergency.get());
     
     // Flags that must all be true to enter each state.
