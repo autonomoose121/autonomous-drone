@@ -26,8 +26,6 @@
 set -euo pipefail
 
 export HOST_UID=$(id -u) HOST_GID=$(id -g)
-export VIDEO_GID=$(getent group video | cut -d: -f3)
-export RENDER_GID=$(getent group render | cut -d: -f3)
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
@@ -35,7 +33,12 @@ COMPOSE_PATH="$REPO_ROOT/docker/compose.yaml"
 
 for arg in "$@"; do
     case ${arg} in
-        --sim) COMPOSE_PATH="$REPO_ROOT/sim/docker/compose.yaml"; shift; break;;
+        --sim) 
+            COMPOSE_PATH="$REPO_ROOT/sim/docker/compose.yaml"
+            export VIDEO_GID=$(getent group video | cut -d: -f3)
+            export RENDER_GID=$(getent group render | cut -d: -f3)
+            shift
+            break;;
         *) break;;
     esac
 done
