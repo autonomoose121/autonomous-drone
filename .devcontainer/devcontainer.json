@@ -3,5 +3,16 @@
   "dockerComposeFile": "../docker/compose.yaml",
   "service": "drone-docker",
   "workspaceFolder": "/home/auto-drone/autonomous-drone",
-  "remoteUser": "auto-drone"
+  "remoteUser": "auto-drone",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-vscode.cpptools-extension-pack",
+        "ms-python.python",
+        "ranch-hand-robotics.rde-pack",
+        "redhat.vscode-xml",
+        "redhat.vscode-yaml"
+      ]
+    }
+  }
 }

@@ -1,0 +1,15 @@
+{
+  "configurations": [
+        {
+        "name": "ROS2",
+        "includePath": [
+            "/opt/ros/jazzy/include/**",
+            "${workspaceFolder}/ros2_ws/src/test/drone_test/include",
+            "${workspaceFolder}/ros2_ws/src/libs/state_machine/include"
+        ],
+        "compilerPath": "/usr/bin/g++",
+        "cppStandard": "c++17"
+        }
+    ],
+  "version": 4
+}

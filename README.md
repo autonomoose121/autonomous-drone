@@ -11,7 +11,7 @@ The project uses a Raspberry Pi 4 B as the companion computer, running an autono
 - **Companion computer (CC):** Raspberry Pi 4 B, ROS 2 (distro TBD) on Ubuntu (version TBD)
 - **Flight controller (FC):** Hardware (TBD) running ArduPilot (ArduCopter) firmware
 - **Communication (CC ↔ FC):** MAVROS (ROS 2 ↔ MAVLink bridge)
-- **Simulation:** ArduPilot SITL / Gazebo
+- **Simulation:** ArduPilot SITL with FlightGear for 3D visualisation
 
 ## Repository structure
 
@@ -20,7 +20,7 @@ autonomous-drone/
 ├── docs/            # Design decisions, wiring notes, general documentation
 ├── ros2_ws/         # ROS 2 workspace for autonomous functionality
 ├── ardupilot/       # ArduPilot parameters, missions and config
-├── sim/             # SITL / Gazebo
+├── sim/             # ArduPilot SITL + FlightGear
 └── scripts/         # Setup script, deploy script etc.
 ```
 
