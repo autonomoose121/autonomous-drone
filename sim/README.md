@@ -20,7 +20,7 @@ dev container                                    sim container
                                                  └──────────────────────────┘
 ```
 
-Unfotunately the ArduPilot SITL only provides 2D maps for visualization. To get around this issue FlighGear has been integrated into the stack. Flightgear is supported by SITL and does nothing apart from providing a 3D visualization of the ArduPilot SITL. It does not enhace the existing physics or provide any extra feedback whatsoever to ArduPilot SITL.
+Unfortunately the ArduPilot SITL only provides 2D maps for visualization. To get around this issue FlightGear has been integrated into the stack. FlightGear is supported by SITL and does nothing apart from providing a 3D visualization of the ArduPilot SITL. It does not enhance the existing physics or provide any extra feedback whatsoever to ArduPilot SITL.
 
 SITL runs in its own Docker container. See [docker/README.md](docker/README.md) for how it is built and configured.
 
@@ -69,29 +69,29 @@ SITL listens for MAVLink on TCP ports on the host (the sim container uses host n
 With SITL running, start your autonomous stack (containing MAVROS) from inside the [dev container](../docker/README.md):
 
 ```bash
-# (Run this command from the repo root)
-./scripts/stack_sitl_connect.sh -f <path_to_launch_file>
+# (Run these commands from ros2_ws/)
+# Build the workspace and source it (rebuild after code changes, source in every new shell)
+colcon build
+source install/setup.bash
 
-# e.g. MAVROS + the test node
-./scripts/stack_sitl_connect.sh -f ros2_ws/launch/test_launch.py
+# Launch MAVROS + the test node (+ foxglove_bridge)
+ros2 launch launch/stack.launch.py
 ```
 
-The [script](../scripts/stack_sitl_connect.sh) launches the nodes according to the launch file and waits until MAVROS reports a connection to the autopilot, then requests all telemetry streams at 10 Hz (SITL does not send every stream by default).
+Launch arguments are passed as `name:=value` (e.g. `lichtblick:=false` to skip foxglove_bridge). Once MAVROS is connected, the [test node](../ros2_ws/src/test/drone_test) itself requests all telemetry streams at 10 Hz (SITL does not send every stream by default) and retries until it gets them, so no separate setup step is needed.
 
-`-f` must be the first argument. Anything after the launch file path is passed straight to `ros2 launch` as launch arguments (`name:=value`).
-
-> **Note:** Always start the simulation before running the autonomous stack. Otherwise MAVROS has nothing to connect to, and the script gives up after about 60 seconds.
+> **Note:** Always start the simulation before running the autonomous stack. Otherwise MAVROS has nothing to connect to.
 
 ### Running the stack on another machine (e.g. the Raspberry Pi)
 
-The stack does not have to run on the PC that runs SITL. To run it on the Pi over WiFi, point MAVROS at the PC with the `fcu_url` launch argument (the default in [test_launch.py](../ros2_ws/launch/test_launch.py) is `tcp://127.0.0.1:5762`):
+The stack does not have to run on the PC that runs SITL. To run it on the Pi over WiFi, point MAVROS at the PC with the `fcu_url` launch argument (the default in [stack.launch.py](../ros2_ws/launch/stack.launch.py) is `tcp://127.0.0.1:5762`):
 
 ```bash
-# On the Pi, inside the dev container, from the repo root
-./scripts/stack_sitl_connect.sh -f ros2_ws/launch/test_launch.py fcu_url:=tcp://<pc_hostname>.local:5762
+# On the Pi, inside the dev container, from ros2_ws/ (after building and sourcing as above)
+ros2 launch launch/stack.launch.py fcu_url:=tcp://<pc_hostname>.local:5762
 
 # Or with the PC's IP address
-./scripts/stack_sitl_connect.sh -f ros2_ws/launch/test_launch.py fcu_url:=tcp://<pc_ip>:5762
+ros2 launch launch/stack.launch.py fcu_url:=tcp://<pc_ip>:5762
 ```
 
 - **Name resolution:** `<pc_hostname>.local` is resolved over mDNS, so avahi-daemon must be running on both the PC and the Pi (see [Container setup](../docker/README.md#container-setup)). Check from the Pi with `getent hosts <pc_hostname>.local`. If it does not resolve (e.g. the router blocks multicast), use the IP instead.

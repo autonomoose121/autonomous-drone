@@ -7,6 +7,9 @@
  * forward and starts the send timer for the MAVROS service request that the
  * current state needs. Each request has its own send timer and timeout timer,
  * and a request that fails or times out is sent again.
+ *
+ * While disconnected, the node also asks the autopilot to stream all telemetry
+ * at TELEMETRY_FREQ, since ArduPilot (e.g. SITL) does not send every stream by default.
  */
 #pragma once
 #include <chrono>
@@ -16,6 +19,7 @@
 #include "geometry_msgs/msg/pose_stamped.hpp"
 #include "sensor_msgs/msg/battery_state.hpp"
 #include "mavros_msgs/srv/command_tol.hpp"
+#include "mavros_msgs/srv/stream_rate.hpp"
 #include "mavros_msgs/srv/set_mode.hpp"
 #include "mavros_msgs/srv/command_bool.hpp"
 #include "state_machine/state_machine.hpp"
@@ -27,6 +31,7 @@ namespace drone_test {
         constexpr double DESIRED_ALT = 100;                                 ///< Takeoff target altitude (m).
         constexpr double ALT_ERR_RANGE = 2;                                 ///< Allowed +/- error around DESIRED_ALT (m).
         constexpr auto ALT_HOLD_DURATION = std::chrono::seconds(10);        ///< How long to hover before landing.
+        constexpr uint16_t TELEMETRY_FREQ = 10;                             ///< Rate requested for all telemetry streams (Hz).
         constexpr auto INTERVAL_TRANSITION = std::chrono::milliseconds(50); ///< State machine step period.
         constexpr auto INTERVAL_CLI_REQ = std::chrono::milliseconds(100);   ///< Delay before a service request is sent once its send timer starts.
         constexpr auto TIMEOUT_CLI_REQ = std::chrono::seconds(1);           ///< How long to wait for a service response before the request counts as failed.
@@ -37,6 +42,7 @@ namespace drone_test {
         namespace flags {
             constexpr char CONNECTION_SECURED[] = "connection_secured";
             constexpr char MODE_SET_SUCCESSFULLY[] = "mode_set_successfully";
+            constexpr char TELEMETRY_ACTIVE[] = "telemetry_active";
             constexpr char ARMING_REQUEST_ACCEPTED[] = "arming_request_accepted";
             constexpr char TAKEOFF_REQUEST_ACCEPTED[] = "takeoff_request_accepted";
             constexpr char TAKEOFF_COMPLETED_SUCCESSFULLY[] = "takeoff_completed_successfully";
@@ -88,14 +94,16 @@ namespace drone_test {
             rclcpp::Client<mavros_msgs::srv::SetMode>::SharedPtr cli_set_mode_;
             rclcpp::Client<mavros_msgs::srv::CommandBool>::SharedPtr cli_arm_;
             rclcpp::Client<mavros_msgs::srv::CommandTOL>::SharedPtr cli_takeoff_;
+            rclcpp::Client<mavros_msgs::srv::StreamRate>::SharedPtr cli_stream_rate_;
 
             // Progress of each service client's current request. One request at a time per client.
-            ClientState cli_state_mode = ClientState::RequestNotSent;
-            ClientState cli_state_arm = ClientState::RequestNotSent;
-            ClientState cli_state_takeoff = ClientState::RequestNotSent;
+            ClientState cli_state_mode_ = ClientState::RequestNotSent;
+            ClientState cli_state_arm_ = ClientState::RequestNotSent;
+            ClientState cli_state_takeoff_ = ClientState::RequestNotSent;
+            ClientState cli_state_stream_rate_ = ClientState::RequestNotSent;
 
-            bool alt_hold_timer_started = false;    ///< True once target altitude was reached and the hover timer began.
-            bool alt_hold_completed = false;        ///< True once the hover ended; cb_step() then requests LAND mode.
+            bool alt_hold_timer_started_ = false;    ///< True once target altitude was reached and the hover timer began.
+            bool alt_hold_completed_ = false;        ///< True once the hover ended; cb_step() then requests LAND mode.
 
             // MAVROS topic subscriptions.
             rclcpp::Subscription<mavros_msgs::msg::State>::SharedPtr sub_state_;
@@ -107,23 +115,25 @@ namespace drone_test {
             rclcpp::Publisher<geometry_msgs::msg::PoseStamped>::SharedPtr pub_target_pose_;
             rclcpp::Publisher<geometry_msgs::msg::TwistStamped>::SharedPtr pub_target_twist_;
 
-            rclcpp::TimerBase::SharedPtr timer_step;    ///< Runs cb_step() every INTERVAL_TRANSITION.
-            rclcpp::TimerBase::SharedPtr timer_land;    ///< One-shot hover timer that triggers cb_land().
+            rclcpp::TimerBase::SharedPtr timer_step_;    ///< Runs cb_step() every INTERVAL_TRANSITION.
+            rclcpp::TimerBase::SharedPtr timer_land_;    ///< One-shot hover timer that triggers cb_land().
 
             // Send timers: cb_step() starts one, and it sends its request once, then cancels itself.
-            rclcpp::TimerBase::SharedPtr timer_send_mode_req;
-            rclcpp::TimerBase::SharedPtr timer_send_arm_req;
-            rclcpp::TimerBase::SharedPtr timer_send_takeoff_req;
+            rclcpp::TimerBase::SharedPtr timer_send_mode_req_;
+            rclcpp::TimerBase::SharedPtr timer_send_arm_req_;
+            rclcpp::TimerBase::SharedPtr timer_send_takeoff_req_;
+            rclcpp::TimerBase::SharedPtr timer_send_stream_rate_;
 
             // Timeout timers: started when a request is sent. They mark the request failed if no response came within TIMEOUT_CLI_REQ.
-            rclcpp::TimerBase::SharedPtr timeout_send_mode_req;
-            rclcpp::TimerBase::SharedPtr timeout_send_arm_req;
-            rclcpp::TimerBase::SharedPtr timeout_send_takeoff_req;
+            rclcpp::TimerBase::SharedPtr timeout_send_mode_req_;
+            rclcpp::TimerBase::SharedPtr timeout_send_arm_req_;
+            rclcpp::TimerBase::SharedPtr timeout_send_takeoff_req_;
+            rclcpp::TimerBase::SharedPtr timeout_send_stream_rate_;
 
             /// Stores the MAVROS state and sets the connected, mode, armed, landed and emergency flags.
             void cb_state(const mavros_msgs::msg::State& msg);
 
-            /// Stores the local pose and starts the hover timer once the target altitude is reached.
+            /// Sets the TELEMETRY_ACTIVE flag, stores the local pose and starts the hover timer once the target altitude is reached.
             void cb_pose(const geometry_msgs::msg::PoseStamped& msg);
 
             /// Local velocity callback (not used yet).
@@ -146,6 +156,8 @@ namespace drone_test {
             void cb_send_arm_req();
             /// Sends a takeoff request to DESIRED_ALT and sets the TAKEOFF_REQUEST_ACCEPTED flag from the response.
             void cb_send_takeoff_req();
+            /// Asks for all telemetry streams at TELEMETRY_FREQ. Succeeds only if MAVROS reports a connection when the response arrives.
+            void cb_send_stream_rate_req();
 
             /// If the SetMode request is still waiting, drops it and marks it failed. Otherwise cancels the timeout timer.
             void cb_timeout_send_mode_req();
@@ -153,6 +165,8 @@ namespace drone_test {
             void cb_timeout_send_arm_req();
             /// If the takeoff request is still waiting, drops it and marks it failed. Otherwise cancels the timeout timer.
             void cb_timeout_send_takeoff_req();
+            /// If the StreamRate request is still waiting, drops it and marks it failed. Otherwise cancels the timeout timer.
+            void cb_timeout_send_stream_rate_req();
 
             void initialize_clients();
             void initialize_subs();
