@@ -30,6 +30,7 @@ autonomous-drone/
 
 1. Set up and start the dev container: see [docker/README.md](docker/README.md).
 2. Run the simulation and connect the autonomous stack to it: see [sim/README.md](sim/README.md).
+3. Visualise live or recorded data in Lichtblick: see [docs/lichtblick.md](docs/lichtblick.md).
 
 ## Contributing / workflow
 
