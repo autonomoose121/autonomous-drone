@@ -8,21 +8,28 @@ The project uses a Raspberry Pi 4 B as the companion computer, running an autono
 
 ## Tech stack
 
-- **Companion computer (CC):** Raspberry Pi 4 B, ROS 2 (distro TBD) on Ubuntu (version TBD)
+- **Companion computer (CC):** Raspberry Pi 4 B, ROS 2 Jazzy (in a Docker container based on Ubuntu 24.04)
 - **Flight controller (FC):** Hardware (TBD) running ArduPilot (ArduCopter) firmware
 - **Communication (CC ↔ FC):** MAVROS (ROS 2 ↔ MAVLink bridge)
 - **Simulation:** ArduPilot SITL with FlightGear for 3D visualisation
+- **Visualisation:** foxglove_bridge, so [Lichtblick](https://github.com/lichtblick-suite/lichtblick) can display ROS topics
 
 ## Repository structure
 
 ```
 autonomous-drone/
+├── docker/          # Dev container (ROS 2, MAVROS, foxglove_bridge)
 ├── docs/            # Design decisions, wiring notes, general documentation
 ├── ros2_ws/         # ROS 2 workspace for autonomous functionality
 ├── ardupilot/       # ArduPilot parameters, missions and config
 ├── sim/             # ArduPilot SITL + FlightGear
-└── scripts/         # Setup script, deploy script etc.
+└── scripts/         # Helper scripts (e.g. container start-up)
 ```
+
+## Getting started
+
+1. Set up and start the dev container: see [docker/README.md](docker/README.md).
+2. Run the simulation and connect the autonomous stack to it: see [sim/README.md](sim/README.md).
 
 ## Contributing / workflow
 

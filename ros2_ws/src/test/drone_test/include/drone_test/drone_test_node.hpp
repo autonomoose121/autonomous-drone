@@ -7,6 +7,9 @@
  * forward and starts the send timer for the MAVROS service request that the
  * current state needs. Each request has its own send timer and timeout timer,
  * and a request that fails or times out is sent again.
+ *
+ * While disconnected, the node also asks the autopilot to stream all telemetry
+ * at TELEMETRY_FREQ, since ArduPilot (e.g. SITL) does not send every stream by default.
  */
 #pragma once
 #include <chrono>
@@ -28,7 +31,7 @@ namespace drone_test {
         constexpr double DESIRED_ALT = 100;                                 ///< Takeoff target altitude (m).
         constexpr double ALT_ERR_RANGE = 2;                                 ///< Allowed +/- error around DESIRED_ALT (m).
         constexpr auto ALT_HOLD_DURATION = std::chrono::seconds(10);        ///< How long to hover before landing.
-        constexpr uint16_t TELEMETRY_FREQ = 10;
+        constexpr uint16_t TELEMETRY_FREQ = 10;                             ///< Rate requested for all telemetry streams (Hz).
         constexpr auto INTERVAL_TRANSITION = std::chrono::milliseconds(50); ///< State machine step period.
         constexpr auto INTERVAL_CLI_REQ = std::chrono::milliseconds(100);   ///< Delay before a service request is sent once its send timer starts.
         constexpr auto TIMEOUT_CLI_REQ = std::chrono::seconds(1);           ///< How long to wait for a service response before the request counts as failed.
@@ -130,7 +133,7 @@ namespace drone_test {
             /// Stores the MAVROS state and sets the connected, mode, armed, landed and emergency flags.
             void cb_state(const mavros_msgs::msg::State& msg);
 
-            /// Stores the local pose and starts the hover timer once the target altitude is reached.
+            /// Sets the TELEMETRY_ACTIVE flag, stores the local pose and starts the hover timer once the target altitude is reached.
             void cb_pose(const geometry_msgs::msg::PoseStamped& msg);
 
             /// Local velocity callback (not used yet).
@@ -153,7 +156,7 @@ namespace drone_test {
             void cb_send_arm_req();
             /// Sends a takeoff request to DESIRED_ALT and sets the TAKEOFF_REQUEST_ACCEPTED flag from the response.
             void cb_send_takeoff_req();
-
+            /// Asks for all telemetry streams at TELEMETRY_FREQ. Succeeds only if MAVROS reports a connection when the response arrives.
             void cb_send_stream_rate_req();
 
             /// If the SetMode request is still waiting, drops it and marks it failed. Otherwise cancels the timeout timer.
@@ -162,7 +165,7 @@ namespace drone_test {
             void cb_timeout_send_arm_req();
             /// If the takeoff request is still waiting, drops it and marks it failed. Otherwise cancels the timeout timer.
             void cb_timeout_send_takeoff_req();
-
+            /// If the StreamRate request is still waiting, drops it and marks it failed. Otherwise cancels the timeout timer.
             void cb_timeout_send_stream_rate_req();
 
             void initialize_clients();

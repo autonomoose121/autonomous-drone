@@ -35,6 +35,7 @@ void DroneTest::cb_state(const mavros_msgs::msg::State& msg) {
 }
 
 void DroneTest::cb_pose(const geometry_msgs::msg::PoseStamped& msg) {
+    // Pose only arrives once the autopilot streams telemetry, so receiving one means telemetry is active.
     this->find_state(constants::state_name::CONNECTED)->set_flag(constants::flags::TELEMETRY_ACTIVE, true);
 
     current_pose_ = msg;
@@ -56,7 +57,7 @@ void DroneTest::cb_step() {
     this->step();
 
     // Start a request's send timer only if it is not already pending and the service is up.
-
+    // DISCONNECTED: request all telemetry streams.
     if (this->get_current_state()->get_name() == constants::state_name::DISCONNECTED) {
         if (cli_state_stream_rate_ == ClientState::RequestNotSent || 
             cli_state_stream_rate_ == ClientState::RequestFailed) {
@@ -177,6 +178,7 @@ void DroneTest::cb_send_stream_rate_req() {
     [this](rclcpp::Client<mavros_msgs::srv::StreamRate>::SharedFuture future){
         future.get();
         RCLCPP_INFO_STREAM(this->get_logger(), "StreamRate request response received");
+        // The StreamRate response is empty and MAVROS can only forward the request once connected, so use the connection state instead.
         cli_state_stream_rate_ = mavros_state_.connected ? ClientState::RequestSuccessful : ClientState::RequestFailed;
     });
 
